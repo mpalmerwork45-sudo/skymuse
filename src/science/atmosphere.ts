@@ -4,7 +4,8 @@ import { rayleighMixture } from './rayleigh';
 import { makeLineAbsorption, lineDepth, type LineAbsorption } from './absorption';
 import { METHANE } from './data/methane';
 import { AU_KM, SUN_KM, NM, OZONE, BANDS, stellarSpectrum, stellarLuminosity, rgb, xyz, type Vec3 } from './spectrum';
-import { observerRayLookup, direction, stellarDisc, DEG, type Column, type RefractionView } from './geometry';
+import { incidentDisc, visibleDisc, type Shadow } from './disc';
+import { observerRayLookup, direction, DEG, type Column, type RefractionView } from './geometry';
 import type {IncidentLight} from './lighting';
 import type {GlowMode} from './airglow';
 
@@ -16,6 +17,8 @@ export interface SkyOptions {
   refractionOn?:boolean;
   /** Reflected companion light in the observer's geometric frame. */
   illuminants?:IncidentLight[];
+  /** Foreground bodies and ring plane relative to the surface observer. */
+  shadow?:Shadow;
   /** Isolated airglow is a diagnostic view of emission and its ground reflection. */
   airglow?: GlowMode;
   /** High-energy excitation per unit bolometric flux, relative to the solar reference. */
@@ -43,6 +46,10 @@ export interface SkyState extends SkyOptions {
   sunApparentElevDeg:number|null;
   lights:DirectLight[]; secondaryDirectLux:number;
   airglowLux?:number;
+  solarLimb:boolean;
+  /** Photopic fraction reaching the top of the local atmosphere. */
+  starTransmission:number;
+  starThroughput:Float64Array;
 }
 export interface DirectLight extends IncidentLight {directSpectrum:Float64Array;directLux:number;}
 const AT_550 = NM.indexOf(550);
@@ -95,24 +102,30 @@ export function computeSky(w:WorldSpec,o:SkyOptions):SkyState {
   const discRadiance=Float64Array.from(spectrum,e=>only?0:e/(Math.PI*Math.sin(radius)**2));
   const observer=observerRayLookup(w,o.observerHeightKm??.0017,o.refractionOn!==false);
   const dir=direction(o.sunAzDeg,o.sunElevDeg);
-  const lights:DirectLight[]=[{name:w.star.name,direction:dir,radiusRad:radius,spectrum},...(only?[]:o.illuminants??[])].map(source=>{
+  const solarLimb=w.star.spectrum==='solar';
+  const shadow=o.shadow?visibleDisc(dir,radius,solarLimb,o.shadow,[0,o.observerHeightKm??.0017,0]):undefined;
+  const starThroughput=shadow?.transmission??new Float64Array(BANDS).fill(1);
+  const admitted=spectrum.map((v,i)=>v*starThroughput[i]);
+  const starTransmission=shadow?xyz(admitted)[1]/Math.max(1e-100,xyz(spectrum)[1]):1;
+  const lights:DirectLight[]=[{name:w.star.name,direction:dir,radiusRad:radius,spectrum},...(only?[]:o.illuminants??[])].map((source,index)=>{
     const directSpectrum=new Float64Array(BANDS);
-    if(!only)for(const q of stellarDisc(source.direction,source.radiusRad,96)){
+    const cap=index===0&&shadow?shadow.cap:incidentDisc(source.direction,source.radiusRad,96,index===0&&solarLimb);
+    if(!only)for(const q of cap){
       const light=observer.sample(q.dir);if(!light||light.direction[1]<=0)continue;
-      for(let i=0;i<BANDS;i++)directSpectrum[i]+=source.spectrum[i]*q.weight*light.focusing*light.direction[1]*Math.exp(-opticalDepth(optics,i,light.columns));
+      for(let i=0;i<BANDS;i++)directSpectrum[i]+=source.spectrum[i]*(q.limb?.[i]??1)*q.weight*light.focusing*light.direction[1]*Math.exp(-opticalDepth(optics,i,light.columns));
     }
     return {...source,directSpectrum,directLux:xyz(directSpectrum)[1]};
   });
   const directSpectrum=new Float64Array(BANDS);
   for(const light of lights)for(let i=0;i<BANDS;i++)directSpectrum[i]+=light.directSpectrum[i];
   const centre=observer.sample(dir);
-  const normal=transmission(optics,only?null:centre?.columns??null).map((t,i)=>t*spectrum[i]*(centre?.focusing??0));
+  const normal=transmission(optics,only?null:centre?.columns??null).map((t,i)=>t*admitted[i]*(centre?.focusing??0));
   const select=(f:(i:number)=>number):ChannelSet=>({r:f(32),g:f(19),b:f(8)});
   const tauR=select(i=>optics.rayleigh[i]),tauM=select(i=>optics.extinction[i][1]);
   const tauA=select(i=>optics.extinction[i][0]-optics.rayleigh[i]+optics.extinction[i][2]+optics.extinction[i][4]+lineDepth(optics.lines,i,1));
   const tauT=select(i=>opticalDepth(optics,i,[1,1,1,1,1]));
   const fluxWm2=1361*stellarLuminosity(w.star)/w.distanceAU**2,directLux=xyz(directSpectrum)[1];
-  return {...o,optics,spectrum,discRadiance,directSpectrum,tauR,tauM,tauA,tauT,
+  return {...o,optics,spectrum,solarLimb,starTransmission,starThroughput,discRadiance,directSpectrum,tauR,tauM,tauA,tauT,
     columnFactor:optics.rayleigh[AT_550]/standardAir,fluxWm2,fluxRel:fluxWm2/1361,starAngularDeg:2*radius/DEG,
     directNormalRGB:rgb(normal),directHorizontalRGB:rgb(directSpectrum),starColor:rgb(spectrum),
     lux:directLux,directLux,diffuseLux:0,adaptGain:1,exposureFinal:o.exposure,

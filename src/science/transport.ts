@@ -1,10 +1,12 @@
 import type { WorldSpec } from './worlds';
 import { computeSky, opticalDepth, type SkyOptions, type SkyState } from './atmosphere';
 import { BANDS, NM, CIE, reflectance, rgb, planck, type Vec3 } from './spectrum';
-import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySegments, stellarDisc, verticalColumn, heightGrid, DEG, type Column } from './geometry';
+import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySegments, verticalColumn, heightGrid, DEG, type Column } from './geometry';
 import { solveOrdinates, addDiffuse, azimuthOrders, type DiffuseField, type OpticalLayer } from './ordinates';
 import { emittingLayer, solveLayers } from './twoStream';
 import { scotopic } from './vision';
+import { eclipseField, eclipseWeights, type EclipseField } from './eclipse';
+import { incidentDisc } from './disc';
 import { overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
@@ -50,7 +52,7 @@ function beamMean(a:number,b:number):number {
 
 export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:number,thermalOn=true,angularOn=true) {
   const g=lookup.g, heights=heightGrid(g,0,n+1);
-  const sun=stellarDisc(direction(0,s.sunElevDeg),s.starAngularDeg*DEG/2,s.starAngularDeg>2?64:12);
+  const sun=incidentDisc(direction(0,s.sunElevDeg),s.starAngularDeg*DEG/2,s.starAngularDeg>2?64:12,s.solarLimb);
   const columns=Array.from(heights,h=>sun.map(q=>lookup.sampleLight([0,g.radius+Math.max(.001,h),0],q.dir)));
   const rho=reflectance(w.surfaceColor,w.groundAlbedo);
   const down:Float64Array[]=[],fields:(DiffuseField|null)[]=[];
@@ -84,7 +86,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
           }
           apparentMu=mean>0?muNumerator/mean:0;
         }
-        const q=s.spectrum[i]*sun[k].weight*mean*scat;
+        const q=s.spectrum[i]*sun[k].weight*(sun[k].limb?.[i]??1)*mean*scat;
         source+=q; muWeighted+=q*apparentMu;
       }
       const forward=source>0 ? .5*(1+asym*muWeighted/source):.5;
@@ -122,7 +124,7 @@ export function hemisphereCellWeights(x:number,width:number,sinLower:number,sinU
 }
 
 type DiffuseProfile = ReturnType<typeof diffuseProfile>;
-type Disc = ReturnType<typeof stellarDisc>;
+type Disc = ReturnType<typeof incidentDisc>;
 type ViewRay = ReturnType<typeof raySegments>;
 
 interface ViewCell {
@@ -137,6 +139,7 @@ interface ViewCell {
   cloud:Float64Array;
   lineMid:Float64Array;
   altitude:number;
+  angular?:Float64Array;
   indirect?:Float64Array;
   indirectRayleigh?:Float64Array;
 }
@@ -145,7 +148,7 @@ interface ViewCell {
  * diffuse angular coefficients and thermal source unchanged. Compute those just
  * once per elevation, leaving the solar path and phase for each azimuth. */
 function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseProfile|null,
-                     ray:ViewRay,thermalOn:boolean,twilightMix:number) {
+                     ray:ViewRay,thermalOn:boolean,twilightMix:number,eclipse?:EclipseField) {
   const cells:ViewCell[]=[],background=new Float64Array(BANDS),multiple=new Float64Array(BANDS*(profile?.orders??1));
   if(!profile)return {cells,background,multiple};
   const optics=s.optics,atten=new Float64Array(BANDS).fill(1);
@@ -158,6 +161,7 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
     const mu=dot(seg.p,seg.direction)/length(seg.p);
     const cell:ViewCell={
       radiusOffset:seg.p[0],height:seg.p[1],altitude:seg.h,dx:seg.direction[0],dy:seg.direction[1],gasMid,
+      angular:eclipse?new Float64Array(multiple.length):undefined,
       indirect:twilightMix?new Float64Array(BANDS):undefined,
       indirectRayleigh:twilightMix?new Float64Array(BANDS):undefined,
       dipole:new Float64Array(BANDS),isotropic:new Float64Array(BANDS),
@@ -172,7 +176,7 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
       const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
       const factor=rayGain*atten[i]*integral;
       const field=profile.fields[i];
-      if(field&&total>0&&twilightMix<1)addDiffuse(field,seg.h,mu,tr,tm,tc,factor*(1-twilightMix),multiple,i*profile.orders);
+      if(field&&total>0&&twilightMix<1)addDiffuse(field,seg.h,mu,tr,tm,tc,factor*(1-twilightMix),cell.angular??multiple,i*profile.orders);
       background[i]+=factor*thermal;
       atten[i]*=Math.exp(-tau);
       if(total<=0||s.spectrum[i]===0)continue;
@@ -192,11 +196,18 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
   return {cells,background,multiple};
 }
 
-function singleScatter(w:WorldSpec,s:SkyState,lookup:ColumnLookup,cap:Disc,cells:ViewCell[],az:number) {
+function singleScatter(w:WorldSpec,s:SkyState,lookup:ColumnLookup,cap:Disc,cells:ViewCell[],az:number,
+                       multiple:Float64Array,orders:number,eclipse?:EclipseField) {
   const L=new Float64Array(BANDS),east=Math.sin(az),south=-Math.cos(az);
   const {extinction,lines,aerosolG}=s.optics;
   const spectralPhase=!!w.aerosol.gRGB;
+  const direct=eclipse?new Float64Array(BANDS):null,diffuse=new Float64Array(BANDS);
   for(const cell of cells) {
+    if(eclipse&&direct&&cell.angular) {
+      const x=eclipse.coordinate(cell.radiusOffset,cell.height,az);
+      eclipseWeights(eclipse,x,cell.altitude,direct,diffuse);
+      for(let i=0;i<BANDS;i++)for(let m=0;m<orders;m++)multiple[i*orders+m]+=cell.angular[i*orders+m]*diffuse[i];
+    }
     const p:Vec3=[east*cell.radiusOffset,cell.height,south*cell.radiusOffset];
     const tangent:Vec3=[east*cell.dx,cell.dy,south*cell.dx];
     for(const beam of cap) {
@@ -212,7 +223,7 @@ function singleScatter(w:WorldSpec,s:SkyState,lookup:ColumnLookup,cap:Disc,cells
         if(lines.active[i])tau+=lineAtRow(lines.depth,i,row)-cell.lineMid[i];
         const phase=cell.dipole[i]*dipole+cell.isotropic[i]+cell.cloud[i]*cloud
           +cell.particles[i]*(spectralPhase?phaseHG(mu,aerosolG[i]):aerosol);
-        L[i]+=phase*factor*Math.exp(-tau);
+        L[i]+=phase*factor*(beam.limb?.[i]??1)*(direct?direct[i]:1)*Math.exp(-tau);
       }
     }
   }
@@ -221,14 +232,20 @@ function singleScatter(w:WorldSpec,s:SkyState,lookup:ColumnLookup,cap:Disc,cells
 
 function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean):TransportResult {
   const start=performance.now(),opts=s,lookup=getLookup(w,opts.refractionOn!==false),g=lookup.g;
-  const {width,height,steps,layers}=quality,p:Vec3=[0,w.radiusKm+(opts.observerHeightKm??.0017),0];
+  const {height,steps,layers}=quality,p:Vec3=[0,w.radiusKm+(opts.observerHeightKm??.0017),0];
   const only=s.airglow==='only', emitThermal=thermalOn&&!only;
   const rho=reflectance(w.surfaceColor,w.groundAlbedo);
+  // The angular field describes the unobscured atmosphere. Apply the
+  // projected shadow along each ray. Actual ground light is kept separately.
+  const full=!only&&s.shadow?.bodies.length?computeSky(w,{...s,shadow:undefined,illuminants:undefined}):s;
+  const eclipse=only?undefined:eclipseField(w,s,lookup,rho,full);
+  const width=eclipse?2*(quality.width-1)+1:quality.width;
+  const illuminated=eclipse?{...s,directSpectrum:full.directSpectrum}:s;
   const twilight=only?undefined:twilightField(w,s,lookup,rho);
-  const profile=only?null:diffuseProfile(w,s,lookup,layers,emitThermal,twilight?.mix!==1);
+  const profile=only?null:diffuseProfile(w,illuminated,lookup,layers,emitThermal,twilight?.mix!==1);
   const sun=opts.sunElevDeg*DEG;
-  const cap=stellarDisc(direction(0,opts.sunElevDeg),s.starAngularDeg*DEG/2,
-    s.starAngularDeg>2?quality.discSamples:8);
+  const cap=incidentDisc(direction(0,opts.sunElevDeg),s.starAngularDeg*DEG/2,
+    s.starAngularDeg>2?quality.discSamples:8,s.solarLimb);
   const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*8);
   const diffuseSpectrum=new Float64Array(BANDS),zenithSpectrum=new Float64Array(BANDS);
   let meanLuminance=0,meanScotopic=0,singleLux=0,multipleLux=0,airglowLux=0;
@@ -244,12 +261,13 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     const lo=y===0?0:((y-.5)/(height-1))**2*Math.PI/2;
     const hi=y===height-1?Math.PI/2:((y+.5)/(height-1))**2*Math.PI/2;
     const sinLower=Math.sin(lo),sinUpper=Math.sin(hi);
-    const {cells,background,multiple}=prepareView(w,s,lookup,profile,ray,emitThermal,twilight?.mix??0);
+    const {cells,background,multiple}=prepareView(w,s,lookup,profile,ray,emitThermal,twilight?.mix??0,eclipse);
     for(let x=0;x<width;x++) {
-      const az=x/(width-1)*Math.PI;
-      const L1=singleScatter(w,s,lookup,cap,cells,az),L=background.slice();
-      const Lm=new Float64Array(BANDS);
+      const az=x/(width-1)*Math.PI*(eclipse?2:1);
       const orders=profile?.orders??1;
+      if(eclipse)multiple.fill(0);
+      const L1=singleScatter(w,s,lookup,cap,cells,az,multiple,orders,eclipse),L=background.slice();
+      const Lm=new Float64Array(BANDS);
       for(let m=0;m<orders;m++) {
         const scale=Math.cos(az*m);
         for(let i=0;i<BANDS;i++) Lm[i]+=scale*multiple[i*orders+m];
@@ -293,13 +311,14 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
   const twoStreamLux=profile?.down.reduce((a,v,i)=>a+v[0]*CIE[i][1],0)??0;
   return {width,height,radiance,columns,diffuseRGB,groundRGB,groundDirectRGB,groundDiffuseRGB,
     meanScotopic,groundScotopic:groundDirectScotopic+groundDiffuseScotopic,groundDiffuseScotopic,
-    fullAzimuth:false,groundLights:[{direction:direction(s.sunAzDeg,s.sunElevDeg),radiusRad:s.starAngularDeg*DEG/2,rgb:groundDirectRGB,scotopic:groundDirectScotopic}],
+    fullAzimuth:!!eclipse,groundLights:[{direction:direction(s.sunAzDeg,s.sunElevDeg),radiusRad:s.starAngularDeg*DEG/2,rgb:groundDirectRGB,scotopic:groundDirectScotopic}],
     lux:s.directLux+diffuseLux,diffuseLux,diffuseSpectrum,zenithSpectrum,meanLuminance,twoStreamLux,singleLux,multipleLux,airglowLux,elapsedMs:performance.now()-start};
 }
 
 /** Sample an axisymmetric half-sky at an arbitrary azimuth and row coordinate. */
 function componentPixel(t:TransportResult,azimuth:number,row:number,channel:number):number {
-  const a=Math.acos(Math.max(-1,Math.min(1,Math.cos(azimuth)))),xx=a/Math.PI*(t.width-1),yy=row*(t.height-1);
+  const f=t.fullAzimuth?((azimuth/(2*Math.PI))%1+1)%1:Math.acos(Math.max(-1,Math.min(1,Math.cos(azimuth))))/Math.PI;
+  const xx=f*(t.width-1),yy=row*(t.height-1);
   const x=Math.min(t.width-2,Math.floor(xx)),y=Math.min(t.height-2,Math.floor(yy)),u=xx-x,v=yy-y;
   const at=(x:number,y:number)=>t.radiance[(y*t.width+x)*4+channel];
   return (at(x,y)*(1-u)+at(x+1,y)*u)*(1-v)+(at(x,y+1)*(1-u)+at(x+1,y+1)*u)*v;
@@ -311,12 +330,15 @@ export function computeTransport(w:WorldSpec,opts:SkyOptions,quality:Quality=STA
   // separately, then rotate and add its field. Thermal emission is counted once.
   const parts=s.lights.map((light,index)=>{
     const [az,el]=azElev(light.direction);
-    const state={...s,sunAzDeg:az,sunElevDeg:el,spectrum:light.spectrum,directSpectrum:light.directSpectrum,directLux:light.directLux,starAngularDeg:2*light.radiusRad/DEG};
+    const spatial=index===0&&!!s.shadow?.bodies.length&&el>=-s.starAngularDeg;
+    const obscured=index===0&&s.starTransmission<1&&!spatial;
+    const spectrum=obscured?light.spectrum.map((v,i)=>v*s.starThroughput[i]):light.spectrum;
+    const state={...s,solarLimb:index===0&&s.solarLimb,shadow:index===0?s.shadow:undefined,sunAzDeg:az,sunElevDeg:el,spectrum,directSpectrum:light.directSpectrum,directLux:light.directLux,starAngularDeg:2*light.radiusRad/DEG};
     return {azimuth:az*DEG,result:integrateLight(w,state,quality,index===0)};
   });
   const first=parts[0].result;
   if(parts.length===1){first.elapsedMs=performance.now()-start;return first;}
-  const width=2*(first.width-1)+1,height=first.height,radiance=new Float32Array(width*height*4);
+  const width=first.fullAzimuth?first.width:2*(first.width-1)+1,height=first.height,radiance=new Float32Array(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const phi=2*Math.PI*x/(width-1)+parts[0].azimuth;
     for(let c=0;c<4;c++)radiance[(y*width+x)*4+c]=parts.reduce((sum,p)=>sum+componentPixel(p.result,phi-p.azimuth,y/(height-1),c),0);

@@ -6,6 +6,7 @@ import type { TransportResult } from '../science/transport';
 import type { AstronomyState } from '../science/astronomy';
 import { BANDS, BAND_RGB, reflectance } from '../science/spectrum';
 import { atmosphereGeometry, densities, direction, DEG } from '../science/geometry';
+import { SOLAR_LIMB } from '../science/disc';
 import { ROD_WEIGHT } from '../science/vision';
 import { companionShadow } from '../science/lighting';
 
@@ -53,7 +54,7 @@ uniform vec4 uGroundDiffuse;
 uniform vec4 uProfiles;
 uniform vec3 uGasProfile;
 uniform vec2 uGaussianPeak;
-uniform bool uTerrain,uRings,uFullAzimuth;
+uniform bool uTerrain,uRings,uFullAzimuth,uSolarLimb,uTransit,uTotality;
 uniform int uGroundLightCount;
 uniform vec4 uGroundLights[13];
 uniform vec4 uGroundLighting[13];
@@ -100,11 +101,14 @@ float transmission(float x,Path path){
  float lines=texture2D(uLineDepth,vec2(x,(row+.5)/${LINE_ROWS}.)).r*min(1.,m);
  return exp(-dot(ext,path.cols)-pairs-lines);
 }
-vec4 spectralLight(Path cols,bool disc){
+vec4 spectralLight(Path cols,bool disc,float mu,bool unresolvedTransit){
  vec4 c=vec4(0.);
  for(int i=0;i<48;i++){
   float x=(float(i)+.5)/48.;
   vec4 light=texture2D(uSpectral,vec2(x,disc?.625:.375));
+  vec4 params=texture2D(uSpectral,vec2(x,.875));
+  if(unresolvedTransit)light*=params.b;
+  else if(disc&&uSolarLimb&&mu>=0.)light*=(1.+.5*params.g)*pow(mu,params.g);
   c+=light*transmission(x,cols);
  }return c*uRefractionGain;
 }
@@ -128,6 +132,31 @@ float sphere(vec3 relative,vec3 d,float radius){
  if(perp>=radius)return -1.;
  float q=sqrt(max(0.,radius*radius-perp*perp));
  float t=-b-q;return t>0.?t:(-b+q>0.?-b+q:-1.);
+}
+// Sample the intersection of a pixel with the exposed photosphere. This
+// avoids multiplying unrelated coverage estimates at a pair of close rims.
+vec2 crescent(vec3 ray,vec3 dx,vec3 dy,vec3 offset){
+ float exposed=0.,cosine=0.;
+ for(int j=0;j<8;j++)for(int k=0;k<8;k++){
+  vec3 d=normalize(ray+dx*((float(j)+.5)/8.-.5)+dy*((float(k)+.5)/8.-.5));
+  float r=length(cross(d,uSun))/sin(uSunRadius);
+  if(r>=1.)continue;
+  bool blocked=false;
+  for(int i=0;i<12;i++){
+   if(i>=uBodyCount)break;
+   vec3 p=uBodies[i].xyz-offset;
+   if(dot(p,d)>0.&&length(cross(p,d))<uBodies[i].w){blocked=true;break;}
+  }
+  if(!blocked){exposed+=1.;cosine+=sqrt(1.-r*r);}
+ }
+ return vec2(exposed/64.,cosine/max(1.,exposed));
+}
+// Solar white-light corona. Use November & Koutchmy in the measured inner
+// region, blending into the Baumbach K + F profile beyond it.
+float corona(float r) {
+ float inner=3.670/pow(r,18.)+1.939/pow(r,7.8)+.0551/pow(r,2.5);
+ float outer=2.565/pow(r,17.)+1.425/pow(r,7.)+.0532/pow(r,2.5);
+ return 1e-6*mix(inner,outer,smoothstep(1.5,1.7,r))*(1.-smoothstep(8.,15.,r));
 }
 float terrainHeight(vec2 p){
  if(!uTerrain)return 0.;
@@ -224,7 +253,7 @@ void main(){
  if(fisheyeMask(vUv)<.5){gl_FragColor=vec4(0.,0.,0.,1.);return;}
  vec3 ray=rayDirection(vUv);vec4 sky=texture2D(uSky,skyUV(ray));
  vec3 geometric,offset;float visible=escapedRay(ray,geometric,offset);
- Path cols=column(ray);float pixel=sqrt(length(cross(dFdx(geometric),dFdy(geometric))));
+ Path cols=column(ray);vec3 dx=dFdx(geometric),dy=dFdy(geometric);float pixel=sqrt(length(cross(dx,dy)));
  float hit=terrainHit(ray,visible),opacity=0.;
  vec4 light=sky;
  if(hit>=0.){
@@ -252,14 +281,24 @@ void main(){
   trans=clamp(trans/max(norm,vec4(.000001)),0.,1.);
   light=light*trans+sky*clamp(fraction/max(norm,vec4(.000001)),0.,1.);opacity=1.;
  }else if(visible>.5){
-  float disc=coverage(angle(geometric,uSun),uSunRadius,pixel);
-  if(disc>1e-8) {light+=spectralLight(cols,true)*disc;opacity=max(opacity,min(1.,disc));}
+  float separation=angle(geometric,uSun);
+  float disc=coverage(separation,uSunRadius,pixel);
+  bool unresolved=uSunRadius<.75*pixel;
+  float mu=unresolved?-1.:sqrt(max(0.,1.-sq(sin(separation)/sin(uSunRadius))));
+  if(uTotality)disc=0.;
+  else if(separation<uSunRadius+pixel&&!unresolved&&(uBodyCount>0||(uSolarLimb&&abs(separation-uSunRadius)<pixel))){
+   vec2 arc=crescent(geometric,dx,dy,offset);disc=arc.x;mu=arc.y;
+  }
+  float r=separation/uSunRadius;
+  if(uSolarLimb&&r>=1.&&r<15.&&!unresolved)
+    light+=spectralLight(cols,true,1.,false)*corona(r);
   float nearest=1e30;
   for(int i=0;i<12;i++){
    if(i>=uBodyCount)break;
    vec3 centre=uBodies[i].xyz,relative=centre-offset;float radius=uBodies[i].w,dist=length(relative);
    float sep=angle(geometric,relative/dist),ar=asin(radius/dist),cover=coverage(sep,ar,pixel);
    if(cover<1e-7||dist>=nearest)continue;
+   if(unresolved&&!uTransit)disc*=1.-clamp(cover,0.,1.);
    float t=sphere(-relative,geometric,radius);
    // Antialiased pixels just outside the limb use the tangent normal. A
    // face-on fallback would fabricate a bright rim and excess integrated light.
@@ -273,6 +312,10 @@ void main(){
    vec4 colour=reflectedBody(cols,i)*phase;
    light=mix(light,sky+colour,clamp(cover,0.,1.));opacity=max(opacity,clamp(cover,0.,1.));nearest=dist;
   }
+  if(disc>1e-8) {
+   light+=spectralLight(cols,true,mu,unresolved&&uTransit)*disc;
+   opacity=max(opacity,min(1.,disc));
+  }
   if(uRings){
    float denom=dot(geometric,uRingNormal),t=dot(uRingOrigin-offset,uRingNormal)/denom;
    if(abs(denom)>1e-7&&t>0.&&t<nearest){
@@ -280,7 +323,7 @@ void main(){
     float alpha=1.-exp(-band.x/max(abs(denom),1e-6));
     float lit=0.;
     for(int i=0;i<16;i++){vec3 d=capSample(i,16);if(sphere(p-uRingOrigin,d,uRadius)<0.)lit+=max(0.,dot(uRingNormal,d)*sign(-denom));}
-    vec4 colour=spectralLight(cols,false)*vec4(1.,.96,.88,.95)*band.y*lit/16.;
+    vec4 colour=spectralLight(cols,false,-1.,false)*vec4(1.,.96,.88,.95)*band.y*lit/16.;
     light=mix(light,sky+colour,alpha);opacity=max(opacity,alpha);
    }
   }
@@ -306,6 +349,7 @@ export function createSkyMaterial(){
   uGroundLightCount:{value:0},uGroundLights:{value:Array.from({length:13},()=>new THREE.Vector4())},uGroundLighting:{value:Array.from({length:13},()=>new THREE.Vector4())},
   uProfiles:{value:new THREE.Vector4(8.4,1.2,3,1)},uGaussianPeak:{value:new THREE.Vector2()},
   uGasProfile:{value:new THREE.Vector3()},
+  uSolarLimb:{value:false},uTransit:{value:false},uTotality:{value:false},
   uRings:{value:false},uRingNormal:{value:new THREE.Vector3()},uRingOrigin:{value:new THREE.Vector3()},uBodyCount:{value:0},
   uBodies:{value:Array.from({length:12},()=>new THREE.Vector4())},uBodyShadow:{value:Array.from({length:12},()=>1)},
  };
@@ -335,12 +379,17 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  for(let i=0;i<BANDS;i++){
   data.set(s.optics.extinction[i].subarray(0,4),i*4);
   data[(3*BANDS+i)*4]=s.optics.extinction[i][4];
+  data[(3*BANDS+i)*4+1]=s.solarLimb?SOLAR_LIMB[i]:0;
+  data[(3*BANDS+i)*4+2]=s.starThroughput[i];
   data[(BANDS+i)*4+3]=s.spectrum[i]*ROD_WEIGHT[i]/Math.PI;
   data[(2*BANDS+i)*4+3]=s.discRadiance[i]*ROD_WEIGHT[i];
   for(let c=0;c<3;c++) {data[(BANDS+i)*4+c]=s.spectrum[i]*BAND_RGB[i][c]/Math.PI;data[(2*BANDS+i)*4+c]=s.discRadiance[i]*BAND_RGB[i][c];}
  }
  u.uLineDepth.value.image.data=s.optics.lines.depth;u.uLineDepth.value.needsUpdate=true;
  u.uSpectral.value.image.data=data;u.uSpectral.value.needsUpdate=true;
+ u.uSolarLimb.value=s.solarLimb;
+ u.uTransit.value=!!s.shadow?.bodies.length;
+ u.uTotality.value=u.uTransit.value&&s.starTransmission===0;
  u.uRings.value=!!w.rings&&s.airglow!=='only';u.uRingNormal.value.fromArray(a.ringNormal);u.uRingOrigin.value.fromArray(a.ringOrigin);
  u.uRingOrigin.value.y-=u.uHeight.value;
  u.uBodyCount.value=s.airglow==='only'?0:Math.min(12,a.bodies.length);

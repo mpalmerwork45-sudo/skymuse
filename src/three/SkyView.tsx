@@ -87,7 +87,7 @@ export default function SkyView(props:SkyViewProps){
   const down=(e:PointerEvent)=>{drag={x:e.clientX,y:e.clientY,view:live.current.view};renderer.domElement.setPointerCapture(e.pointerId);};
   const move=(e:PointerEvent)=>{if(!drag)return;const v=drag.view;live.current.onViewChange({...v,yawDeg:(v.yawDeg-(e.clientX-drag.x)*.15+360)%360,pitchDeg:Math.max(-89,Math.min(89,v.pitchDeg+(e.clientY-drag.y)*.15))});};
   const release=()=>{drag=null;};
-  const wheel=(e:WheelEvent)=>{e.preventDefault();const p=live.current;p.onViewChange({...p.view,fov:Math.max(15,Math.min(110,p.view.fov+e.deltaY*.025))});};
+  const wheel=(e:WheelEvent)=>{e.preventDefault();const p=live.current;p.onViewChange({...p.view,fov:Math.max(1,Math.min(110,p.view.fov*Math.exp(e.deltaY*.0015)))});};
   const canvas=renderer.domElement;canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('wheel',wheel,{passive:false});
   return ()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
  },[]);

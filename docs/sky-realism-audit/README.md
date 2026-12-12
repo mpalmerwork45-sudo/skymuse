@@ -107,8 +107,8 @@ We compared the same fixed Earth preset with photopic measurements from 30 m abo
 
 | Sun | Measured zenith | Modeled zenith | Measured low view | Modeled low view |
 | ---: | ---: | ---: | ---: | ---: |
-| −3° | 21.53 | 17.43 | 161.5 | 149.3 |
-| −6° | 0.646 | 0.521 | 7.53 | 10.42 |
+| −3° | 21.53 | 17.41 | 161.5 | 149.2 |
+| −6° | 0.646 | 0.520 | 7.53 | 10.41 |
 | −9° | 0.0161 | 0.0160 | 0.323 | 0.526 |
 | −12° | 0.00129 | 0.00120 | 0.0161 | 0.0139 |
 | −15° | 0.000431 | 0.000191 | 0.00226 | 0.000809 |
@@ -130,3 +130,14 @@ The [CIE standard scotopic observer](https://doi.org/10.25039/CIE.DS.gr6w4b5g) i
 The data are from CIE 018:2019, Table 2, [CIE_sle_scotopic.csv](https://files.cie.co.at/CIE_sle_scotopic.csv) with MD5 `3e45714a429d02e5d1f2a752226d7698`. Integrating the full 1 nm photopic and scotopic tables gives scotopic/photopic ratios of 0.94252, 1.41246, 2.31647 and 2.82711 for Planck spectra at 2000, 2856, 5772 and 10000 K. The 48-band integration agrees to better than 0.02% in those smooth-spectrum cases. Emission lines between samples have additional interpolation error.
 
 [CIE 191, equations reproduced in §2.3](https://repo.lib.tut.ac.jp/record/2020/files/o243.pdf#page=31) describes mesopic photometry. With photopic luminance P, scotopic luminance S and k = 683/1700, the iteration updates L = (mP + (1−m)kS)/(m + (1−m)k) then m = clamp(0.767 + 0.3334 log₁₀ L, 0, 1). The adaptation field here equally weights mean sky and representative ground. The additional colour fade, retention of cone colour in locally bright objects, exposure time constants and SDR mapping are illustrative choices. The model cannot predict individual dark adaptation or colour perception.
+
+## Solar eclipses
+
+From **Earth**, choose **Dallas eclipse**. At 32.78° N and 96.8° W on 8 April 2024, the simulator finds first full coverage at 18:40:40 UTC, closest centres at 18:42:37 and the last full coverage at 18:44:34. These estimates use one-second samples and spherical limbs. The local eclipse routine in Astronomy Engine gives 18:40:39, 18:42:37 and 18:44:35 with the same underlying ephemerides. [NASA’s city table](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/) lists 13:40, 13:42 and 13:44 in Dallas daylight time. Actual contact times also depend on lunar topography and the exact observing site.
+
+* The Sun uses the wavelength-dependent power law of [Hestroffer & Magnan (1998), eq. 5](https://legacy.adsabs.harvard.edu/pdf/1998A%26A...333..338H#page=3). For a point on the disc with direction cosine μ, radiance relative to the projected disc mean is (1 + α/2) μᵅ. The fitted exponents are interpolated across the gap between the two inverse-wavelength intervals. Integrating the projected area recovers the original spectrum. Other stars retain uniform discs.
+* Direct light integrates the remaining arcs on annuli split at limb contacts. The union of multiple foreground discs avoids double counting. Ring crossings contribute the exponential transmission for the angle of incidence. The renderer samples the visible portion of each resolved pixel. With an unresolved source it applies the integrated attenuation.
+* [Emde & Mayer (2007)](https://acp.copernicus.org/articles/7/2259/2007/) show why illumination in the umbra requires lateral transport. Here single scattering uses the local projected shadow. For diffuse light, attenuation is averaged over the projected distances travelled from directly lit air and ground, evaluated at 13 heights per wavelength. The field is averaged about the shadow axis and applied to the multiple-scattering source along each viewing ray. At 18:43 UTC a clear Earth calculation gives zero direct sunlight and about 2.4 lux of diffuse sunlight. This is an estimate. The method assumes parallel beams across the scene, a circularly averaged redistribution and one dominant foreground body. It omits the full three-dimensional redistribution of higher orders. Rings alone use a uniform screen for the diffuse calculation.
+* At resolved scales the renderer adds the smooth white-light coronal profile from [Emde & Mayer, eq. 5](https://acp.copernicus.org/articles/7/2259/2007/acp-7-2259-2007.pdf) and blends to the [Baumbach approximation](https://www.swsc-journal.org/articles/swsc/pdf/2021/01/swsc200025.pdf#page=5) from 1.5 to 1.7 solar radii. It tapers out from 8 to 15 radii. This is a display of the attenuated source without streamers, prominences or an extra contribution to the atmospheric illumination budget.
+
+Run `node tests/eclipse.test.mjs` for disc normalization, analytic overlap and annulus checks, ring gaps, contact times and the shadowed sky. The browser checks include complete photospheric occultation and the visible corona.

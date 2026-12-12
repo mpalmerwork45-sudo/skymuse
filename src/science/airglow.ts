@@ -108,7 +108,7 @@ export function glowStrip(w: WorldSpec, s: SkyState, lookup: ColumnLookup, eleva
   const shells = model==='earth' ? earth : mars;
   const sun = s.sunElevDeg*DEG;
   const star: Vec3 = [Math.cos(sun),Math.sin(sun),0];
-  const uv = (s.uvScale??1)*s.fluxRel*(model==='mars'?1.524**2*Math.SQRT2:1);
+  const uv = (s.uvScale??1)*s.fluxRel*s.starTransmission*(model==='mars'?1.524**2*Math.SQRT2:1);
   const sodiumBand = NM.indexOf(590);
   const pump = s.spectrum[sodiumBand]/SOLAR[sodiumBand];
   const layers = shells.flatMap(shell => {

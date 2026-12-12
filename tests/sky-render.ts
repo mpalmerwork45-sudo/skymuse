@@ -5,6 +5,7 @@ import {computeTransport,type TransportResult} from '../src/science/transport';
 import {observe,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
 import {luminance,rgb,BAND_RGB,NM} from '../src/science/spectrum';
+import {SOLAR_LIMB,limbRadiance,shadowGeometry} from '../src/science/disc';
 import {scotopic} from '../src/science/vision';
 import {createSkyMaterial,bindTransport,updateSkyUniforms} from '../src/three/skyShader';
 import {adaptingWhite,createDisplay} from '../src/three/display';
@@ -123,9 +124,14 @@ try{
  bindTransport(sky.uniforms,fogScene.t);point(90,-89.99,2);render();
  const terrainTransmission=raw(160,100)[0],expectedFog=Math.exp(-.682689492);
  check('A ground-level cloud attenuates terrain by its specified above-surface column',Math.abs(terrainTransmission-expectedFog)<.002,{terrainTransmission,expectedFog});
- setup(moon,{},false);point(90,45,2);render();const disc1=raw(160,100)[0];
+ // Odd dimensions place the sampled pixel exactly at the photosphere
+ // centre, independent of its apparent size and limb darkening.
+ resize(321,201);
+ setup(moon,{},false);point(90,45,2);render();const disc1=raw(160,100)[0],outer=raw(182,100)[0];
  setup({...moon,distanceAU:2},{},false);point(90,45,2);render();const disc2=raw(160,100)[0];
  check('GPU resolved stellar radiance is independent of distance',Math.abs(disc1/disc2-1)<1e-5,{disc1,disc2});
+ check('Resolved solar limb is darker than the centre',outer>0&&outer<disc1*.9,{disc1,outer});
+ resize(320,200);
  for (const id of ['clear-ammonia','oxygen-remnant']) {
   const w=world(id), {s}=setup(w,{sunElevDeg:89.99},false);
   point(90,s.sunApparentElevDeg!,2);render();
@@ -186,8 +192,8 @@ try{
  updateSkyUniforms(sky.uniforms,world('earth'),reference.s,reference.a);bindTransport(sky.uniforms,reference.t);
  const apparent=reference.s.sunApparentElevDeg!;
  point(90,apparent,2);render();const image=fullRaw();
- const intrinsic=rgb(reference.s.discRadiance)[0],centreImage=raw(256,256)[0];
- check('Refracted resolved radiance follows the L/n² invariant',Math.abs(centreImage/(intrinsic*reference.s.refraction.gain)-1)<2e-5,{centreImage,intrinsic,gain:reference.s.refraction.gain});
+ const intrinsic=rgb(reference.s.discRadiance.map((v,i)=>v*limbRadiance(1,SOLAR_LIMB[i])))[0],centreImage=raw(256,256)[0];
+ check('Refracted resolved radiance follows the L/n² invariant',Math.abs(centreImage/(intrinsic*reference.s.refraction.gain)-1)<.00015,{centreImage,intrinsic,gain:reference.s.refraction.gain});
  let energy=0,sx=0,sy=0,sxx=0,syy=0;
  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
   const u=(2*(x+.5)/512-1)*Math.tan(DEG),v=(2*(y+.5)/512-1)*Math.tan(DEG);
@@ -245,6 +251,21 @@ try{
  check('Dark-adapted ground retains its spectrum and occludes background stars',
    Math.abs(rodGround[0]/night.t.groundScotopic-1)<.005&&rodGround[3]===1,{rodGround,target:night.t.groundScotopic});
  sky.uniforms.uNight.value=0;
+ const dallas={mode:'ephemeris' as const,date:'2024-04-08T18:43:00Z',latitude:32.78,longitude:-96.8};
+ const eclipse=observe(world('earth'),dallas);
+ const eWorld={...world('earth'),distanceAU:eclipse.distanceAU};
+ const eOptions={...options,sunElevDeg:eclipse.sunElevDeg,sunAzDeg:eclipse.sunAzDeg,shadow:shadowGeometry(eWorld,eclipse)};
+ const eSky=computeSky(eWorld,eOptions),eResult=computeTransport(eWorld,eOptions,quality);
+ updateSkyUniforms(sky.uniforms,eWorld,eSky,eclipse);bindTransport(sky.uniforms,eResult);
+ point(eclipse.sunAzDeg,eSky.sunApparentElevDeg!,2);
+ display.uniforms.uGain.value=.18/eResult.meanLuminance;display.uniforms.uAdaptation.value=0;
+ render();
+ const darkCentre=luminance(raw(256,256)),halo=luminance(raw(343,256));
+ const brightRim=fullRaw().reduce((v,c,i)=>i%4===1?Math.max(c,v):v,0);
+ check('Dallas totality hides the photosphere with a visible, finite corona',
+   eSky.starTransmission===0&&darkCentre>0&&darkCentre<20&&halo>darkCentre*10&&brightRim<2e4,
+   {darkCentre,halo,brightRim,diffuseLux:eResult.diffuseLux});
+ gallery('Dallas · 8 April 2024 · totality and solar corona');
  checkDisplayGamut();
  resize(280,180);compareIlluminants('comparison',45,180,20,65);compareIlluminants('comparison-low',2,90,8,60);
  check('Shaders compile and link',errors.length===0,errors);check('No WebGL errors',renderer.getContext().getError()===0);

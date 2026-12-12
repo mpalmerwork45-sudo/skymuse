@@ -20,7 +20,8 @@ test('inverse-square irradiance, invariant resolved stellar radiance',()=>{
  relative(a.directLux/b.directLux,4,1e-5);
 });
 test('finite stellar disc illuminates the horizon and a partly risen WASP star',()=>{
- const horizon=sky(moon,{sunElevDeg:0});
+ // The small-disc asymptote assumes uniform brightness.
+ const horizon=sky({...moon,star:{...moon.star,spectrum:'blackbody'}},{sunElevDeg:0});
  const normal=m.xyz(horizon.spectrum)[1],radius=horizon.starAngularDeg*Math.PI/360;
  // Analytic small-disc asymptote: E_horizontal/E_normal = 2 alpha / (3 pi).
  relative(horizon.directLux/normal,2*radius/(3*Math.PI),.04);

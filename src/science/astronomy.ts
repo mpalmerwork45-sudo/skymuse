@@ -33,7 +33,7 @@ function planetFrame(body:A.Body,date:Date,lat:number,lon:number) {
   if(body===A.Body.Earth) {
     const rot=A.Rotation_HOR_EQJ(date,new A.Observer(lat,lon,0));
     const turn=(x:number,y:number,z:number)=>vector(A.RotateVector(rot,new A.Vector(x,y,z,A.MakeTime(date))));
-    return {east:turn(0,-1,0),up:turn(0,0,1),north:turn(1,0,0),pole:turn(0,Math.cos(lat*DEG),Math.sin(lat*DEG))};
+    return {east:turn(0,-1,0),up:turn(0,0,1),north:turn(1,0,0),pole:turn(Math.cos(lat*DEG),0,Math.sin(lat*DEG))};
   }
   const axis=A.RotationAxis(body,date),ra=axis.ra*15*DEG,dec=axis.dec*DEG;
   const pole:Vec3=[Math.cos(dec)*Math.cos(ra),Math.cos(dec)*Math.sin(ra),Math.sin(dec)];
@@ -71,12 +71,19 @@ export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):Astr
     centre=sub(scale(towardStar,-w.distanceAU),scale(frame.up,w.radiusKm/AU_KM));
   }
   const toLocal=(v:Vec3):Vec3=>[dot(v,frame.east),dot(v,frame.up),-dot(v,frame.north)];
-  const observerEQJ=add(centre,scale(frame.up,w.radiusKm/AU_KM));
-  const sunEQJ=scale(observerEQJ,-1),actualSun=unit(toLocal(sunEQJ));
+  // Lunar parallax is large enough for geocentric and geodetic latitude
+  // to produce different eclipse contacts. Match the terrestrial observer
+  // and aberration convention used for local eclipse ephemerides.
+  const offset=w.id==='earth'
+    ?vector(A.ObserverVector(date,new A.Observer(o.latitude,o.longitude,0),false))
+    :scale(frame.up,w.radiusKm/AU_KM);
+  const observerEQJ=add(centre,offset);
+  const sunEQJ=w.id==='earth'?sub(vector(A.GeoVector(A.Body.Sun,date,true)),offset):scale(observerEQJ,-1);
+  const actualSun=unit(toLocal(sunEQJ));
   const [az,el]=azElev(actualSun),sun=o.mode==='ephemeris'&&hasEphemeris?actualSun:direction(manualAz,manualElev);
   const bodies:BodyView[]=[];
   const append=(name:string,relativeEQJ:Vec3,radiusKm:number,albedo:number,approximate=false)=>{
-    const position=toLocal(sub(relativeEQJ,scale(frame.up,w.radiusKm)));
+    const position=toLocal(sub(relativeEQJ,scale(offset,AU_KM)));
     bodies.push({name,position,radiusKm,albedo,colour:COLOURS[name]??'#cccccc',sunDirection:sun,approximate});
   };
   if(w.id==='earth') append('Moon',scale(vector(A.GeoMoon(date)),AU_KM),1737.4,.12);
@@ -94,16 +101,8 @@ export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):Astr
     distanceAU:o.mode==='ephemeris'&&hasEphemeris?length(observerEQJ):w.distanceAU,
     ...frame,observerEQJ,bodies,ringNormal:toLocal(frame.pole),ringOrigin:toLocal(scale(frame.up,-w.radiusKm)),hasEphemeris,
     note:!hasEphemeris?'Assumed observer frame; atmosphere and rotation are hypothetical.':
-      bodies.some(x=>x.approximate)?'Planet/Sun ephemerides; named satellites use approximate two-body orbits from JPL 2026 states.':'Astronomy Engine ephemerides and IAU rotation axes; spherical reference surface.'};
+      w.id==='earth'?'Astronomy Engine ephemerides with a geodetic observer and spherical atmospheric layers.':
+      bodies.some(x=>x.approximate)?'Planet/Sun ephemerides with approximate satellite orbits from JPL 2026 states.':'Astronomy Engine ephemerides and IAU rotation axes with a spherical reference surface.'};
 }
 
-export function ringBand(radiusKm:number):{tau:number;albedo:number} {
-  // NASA/JPL annular radii; gaps are checked before broad containing bands.
-  if(radiusKm<74658||radiusKm>136775) return {tau:0,albedo:0};
-  if(radiusKm>=117580&&radiusKm<122170) return {tau:.08,albedo:.35}; // Cassini division
-  if(radiusKm>=133410&&radiusKm<133740) return {tau:0,albedo:0}; // Encke
-  if(radiusKm>=136480&&radiusKm<136520) return {tau:0,albedo:0}; // Keeler
-  if(radiusKm<92000) return {tau:.15,albedo:.3};
-  if(radiusKm<117580) return {tau:1.5,albedo:.65};
-  return {tau:.5,albedo:.55};
-}
+export { ringBand } from './rings';

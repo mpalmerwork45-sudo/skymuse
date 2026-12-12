@@ -15,9 +15,11 @@ npm run dev
 
 Open the printed URL. Drag to look and scroll to zoom. Manual mode controls stellar elevation and azimuth; date/location mode calculates Solar System geometry. Latitude changes the visible orientation of Saturn's rings. Cloud, dust and absorption controls alter the physical column; changes recalculate in a worker.
 
-The initial scene is Earth at a manually selected +2° geometric stellar elevation. Atmospheric refraction is enabled by default; its switch is in **Display**. The image and catalogue stars use apparent directions, while the position controls and ephemerides use geometric coordinates. The **Physics** readout shows both stellar elevations. Observation coordinates are planetocentric latitude and east longitude on a spherical reference surface. Saturn opens at 20° latitude; at the equator its idealized thin rings are edge-on. Giant-planet boundaries represent cloud levels, not solid ground.
+The initial scene is Earth at a manually selected +2° geometric stellar elevation. Atmospheric refraction is enabled by default; its switch is in **Display**. The image and catalogue stars use apparent directions, while the position controls and ephemerides use geometric coordinates. The **Physics** readout shows both stellar elevations. Use east longitude. Latitude is geodetic on Earth and planetocentric on the other worlds. Saturn opens at 20° latitude; at the equator its idealized thin rings are edge-on. Giant-planet boundaries represent cloud levels, not solid ground.
 
 Illuminated moons and parent planets also light the sky and ground. Their contribution follows their phase, size, distance, assumed spectral reflectance and eclipses; **Reflected body direct** shows their direct horizontal illuminance. Date/location controls orient the companions even in manual stellar mode. Their materials and the secondary illumination remain idealized Lambertian approximations.
+
+On Earth, select **Dallas eclipse** to follow the Sun during totality on 8 April 2024. Step the time in minutes to see the photosphere, corona and [light scattered across the Moon’s shadow](docs/sky-realism-audit/README.md#solar-eclipses). Dragging the sky releases tracking. Use **Follow star** to resume.
 
 ## See the upper atmosphere
 
@@ -64,4 +66,4 @@ With the dev server running, open `/tests/sky-render.html` for floating-point GP
 - `src/three/skyShader.ts`, `stars.ts`, `display.ts`: physical radiance, angular projection, terrain/bodies, catalogue stars and display adaptation.
 - `src/three/SkyView.tsx`, `src/App.tsx`, `src/ui/controls.tsx`: viewport, asynchronous calculation and controls.
 
-Important remaining limits include achromatic refraction in prescribed profiles, approximate multiple-scattering angles, incomplete distant-host star catalogues, simplified satellite orbits/materials, missing diffuse Milky Way light and solar-eclipse atmospheric shadows, and unmeasured atmospheric profiles. See the model specification before interpreting a scene as a quantitative prediction.
+Important remaining limits include achromatic refraction in prescribed profiles, approximate multiple-scattering angles, incomplete distant-host star catalogues, simplified satellite orbits/materials, missing diffuse Milky Way light, approximate horizontal transport in eclipses, and unmeasured atmospheric profiles. See the model specification before interpreting a scene as a quantitative prediction.

@@ -5,6 +5,7 @@ import {computeSky} from './science/atmosphere';
 import {glowModel,type GlowMode} from './science/airglow';
 import {hasPlanetaryEphemeris,observe,type Observation} from './science/astronomy';
 import {useTransport} from './science/useTransport';
+import {shadowGeometry} from './science/disc';
 import {companionIlluminants} from './science/lighting';
 import {DisplayPanel,Hud,Slider,WorldPanel} from './ui/controls';
 import WorldEditor from './ui/WorldEditor';
@@ -27,13 +28,15 @@ export default function App(){
  const [eye,setEye]=useState(true),[exposure,setExposure]=useState(1),[view,setView]=useState(DEFAULT_VIEW);
  const [worldsOpen,setWorldsOpen]=useState(()=>window.innerWidth>=640),[displayOpen,setDisplayOpen]=useState(()=>window.innerWidth>=640),[teleOpen,setTeleOpen]=useState(true);
  const [observation,setObservation]=useState<Observation>({date:'2026-10-30T06:00:00Z',latitude:0,longitude:0,mode:'manual'});
- const [play,setPlay]=useState(false);
+ const [play,setPlay]=useState(false),[stepMinutes,setStepMinutes]=useState(10);
+ const [follow,setFollow]=useState(false);
  useEffect(()=>{const resize=()=>{if(window.innerWidth<640){setWorldsOpen(false);setDisplayOpen(false);}};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
  const astronomy=useMemo(()=>observe(base,observation,sunElev,sunAz),[base,observation,sunElev,sunAz]);
  const world=useMemo(()=>({...base,distanceAU:astronomy.distanceAU,clouds:cloudsOn?base.clouds:{...base.clouds,opticalDepth:0}}),[base,astronomy.distanceAU,cloudsOn]);
+ const shadow=useMemo(()=>shadowGeometry(world,astronomy),[world,astronomy]);
  const illuminants=useMemo(()=>companionIlluminants(world,astronomy),[world,astronomy]);
  const airglow=glowModel(world)?glow:'off',uvScale=airglow==='off'?1:uv;
- const options=useMemo(()=>({sunElevDeg:astronomy.sunElevDeg,sunAzDeg:astronomy.sunAzDeg,aerosolScale:dustOn?aerosol:0,absorptionOn:absorption,eyeAdapted:eye,exposure,refractionOn:refraction,illuminants,airglow,uvScale}),[astronomy.sunElevDeg,astronomy.sunAzDeg,dustOn,aerosol,absorption,eye,exposure,refraction,illuminants,airglow,uvScale]);
+ const options=useMemo(()=>({sunElevDeg:astronomy.sunElevDeg,sunAzDeg:astronomy.sunAzDeg,aerosolScale:dustOn?aerosol:0,absorptionOn:absorption,eyeAdapted:eye,exposure,refractionOn:refraction,shadow,illuminants,airglow,uvScale}),[astronomy.sunElevDeg,astronomy.sunAzDeg,dustOn,aerosol,absorption,eye,exposure,refraction,shadow,illuminants,airglow,uvScale]);
  const state=useMemo(()=>computeSky(world,options),[world,options]);
  const transport=useTransport(world,options,{astronomy,observation});
  const renderedWorld=transport.completed?.world??world;
@@ -43,18 +46,18 @@ export default function App(){
  // A slow solve must publish its frame before the next time step is queued.
  useEffect(()=>{
   if(!play||observation.mode!=='ephemeris'||transport.busy||transport.error)return;
-  const id=setTimeout(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+600000).toISOString()})),3000);
+  const id=setTimeout(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+60000*stepMinutes).toISOString()})),3000);
   return()=>clearTimeout(id);
- },[play,observation.mode,observation.date,transport.busy,transport.error]);
+ },[play,stepMinutes,observation.mode,observation.date,transport.busy,transport.error]);
  const selectWorld=(id:string)=>{
-  setWorldId(id);setPlay(false);setGlow(g=>g==='only'?'on':g);setView({...DEFAULT_VIEW});
+  setWorldId(id);setPlay(false);setFollow(false);setGlow(g=>g==='only'?'on':g);setView({...DEFAULT_VIEW});
   const selected=id===CUSTOM_WORLD_ID?customWorld:WORLDS.find(w=>w.id===id);
   if(id==='saturn')setObservation(o=>({...o,latitude:20}));
   if(!selected||!hasPlanetaryEphemeris(selected))setObservation(o=>({...o,mode:'manual'}));
  };
  const applyCustomWorld=(draft:CustomWorldDraft)=>{
   if(!resolveCustomWorld(draft).world)return;
-  setGlow('on');setCustomDraft(draft);setWorldId(CUSTOM_WORLD_ID);setPlay(false);
+  setGlow('on');setCustomDraft(draft);setWorldId(CUSTOM_WORLD_ID);setPlay(false);setFollow(false);
   setSunElev(astronomy.sunElevDeg);setSunAz(astronomy.sunAzDeg);
   setObservation(o=>({...o,mode:'manual'}));
   setAerosol(1);setDustOn(true);setCloudsOn(true);setAbsorption(true);
@@ -62,35 +65,53 @@ export default function App(){
   try{localStorage.setItem(CUSTOM_STORAGE_KEY,JSON.stringify(draft));setStorageNotice('');}
   catch{setStorageNotice('Custom world applied. Browser storage is unavailable, so these settings will not survive a reload.');}
  };
+ const showEclipse=()=>{
+  setPlay(false);setStepMinutes(1);setFollow(true);setGlow('on');
+  setObservation({mode:'ephemeris',date:'2024-04-08T18:43:00Z',latitude:32.78,longitude:-96.8});
+  setView({...DEFAULT_VIEW,fov:3});
+ };
+ const track=follow&&observation.mode==='ephemeris'&&!view.fisheye;
+ const pointing=track?{...view,yawDeg:renderedSky.sunAzDeg,pitchDeg:renderedSky.sunApparentElevDeg??renderedSky.sunElevDeg}:view;
+ const changePointing=(v:ViewState)=>{
+  if(v.pitchDeg!==pointing.pitchDeg||v.yawDeg!==pointing.yawDeg)setFollow(false);
+  setView(v);
+ };
  const button='rounded-lg border border-white/10 bg-neutral-950/80 px-3 py-1.5 text-xs hover:bg-neutral-800';
  return <div className="relative h-full w-full overflow-hidden bg-black text-neutral-200">
-  <SkyView adaptColours={adaptColours} world={renderedWorld} sky={renderedSky} astronomy={renderedScene.astronomy} observation={renderedScene.observation} transport={transport.result} view={view} onViewChange={setView}/>
+  <SkyView adaptColours={adaptColours} world={renderedWorld} sky={renderedSky} astronomy={renderedScene.astronomy} observation={renderedScene.observation} transport={transport.result} view={pointing} onViewChange={changePointing}/>
   <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between gap-3 sm:flex-row p-3">
    <div className="pointer-events-auto max-w-lg rounded-lg border border-white/10 bg-neutral-950/85 px-3 py-2 backdrop-blur">
     <h1 className="text-sm font-bold tracking-[.2em] text-amber-100">SKYMUSE <span className="font-normal tracking-normal text-neutral-400">· planetary skies</span></h1>
     <p className="mt-1 text-xs"><strong>{base.name}</strong> · {world.star.name} · {world.distanceAU.toPrecision(4)} AU · {Number(world.pressureBar.toPrecision(4))} bar</p>
     <p className="mt-1 text-[11px] text-neutral-400">{base.blurb}</p>
     <p className="mt-1 text-[10px] text-amber-200/80">{base.provenance.status}{transport.busy?' · Calculating atmosphere…':''}</p>
+    {airglow!=='only'&&sky.starTransmission<.99999&&<p className="text-[11px] text-amber-100">
+     {sky.starTransmission===0?'Photosphere completely hidden':(100*sky.starTransmission).toFixed(2)+'% of direct starlight visible'} · {world.rings?'ring or moon shadow':'eclipse'}
+    </p>}
     {airglow==='only'&&<p className="text-[11px] text-amber-200">Airglow only · amplified for inspection <button className="ml-1 underline" onClick={()=>setGlow('on')}>Full sky</button></p>}
     {transport.error&&<p role="alert" className="text-xs text-red-300">Atmosphere calculation failed: {transport.error}</p>}
     {storageNotice&&<p role="status" className="mt-1 text-[10px] text-amber-200">{storageNotice}</p>}
    </div>
-   <div className="flex flex-col items-end gap-2"><Hud view={view}/><div className="pointer-events-auto flex flex-wrap justify-end gap-1">
+   <div className="flex flex-col items-end gap-2"><Hud view={pointing}/><div className="pointer-events-auto flex flex-wrap justify-end gap-1">
     <button className={button} onClick={()=>setEditorOpen(true)}>Customise</button>
     <button className={button} onClick={()=>{setWorldsOpen(x=>!x);if(window.innerWidth<640)setDisplayOpen(false);}}>Worlds</button><button className={button} onClick={()=>{setDisplayOpen(x=>!x);if(window.innerWidth<640)setWorldsOpen(false);}}>Display</button>
-    <button className={button} onClick={()=>setView(v=>({...v,yawDeg:sky.sunAzDeg,pitchDeg:Math.max(3,sky.sunApparentElevDeg??sky.sunElevDeg),fisheye:false}))}>Face star</button>
+    <button className={button} onClick={()=>{
+     setFollow(!track&&observation.mode==='ephemeris');
+     setView(track?pointing:{...view,yawDeg:sky.sunAzDeg,pitchDeg:Math.max(3,sky.sunApparentElevDeg??sky.sunElevDeg),fisheye:false});
+    }}>{track?'Stop following':observation.mode==='ephemeris'?'Follow star':'Face star'}</button>
    </div></div>
   </div>
   <div className="absolute left-3 top-56 sm:top-40"><WorldPanel worldId={base.id} customWorld={customWorld} onSelect={selectWorld} open={worldsOpen} onToggle={()=>setWorldsOpen(false)}/></div>
   {displayOpen&&<div className="absolute right-3 top-56 sm:top-32"><DisplayPanel onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
   <section aria-label="Observation" className="absolute bottom-3 left-1/2 w-[min(96vw,780px)] -translate-x-1/2 rounded-lg border border-white/10 bg-neutral-950/90 px-3 py-2 backdrop-blur">
    <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px]">
-    <label>Geometry <select aria-label="Geometry mode" className="ml-1 rounded bg-neutral-800 p-1" value={observation.mode} onChange={e=>{setPlay(false);setObservation(o=>({...o,mode:e.target.value as Observation['mode']}));}}><option value="manual">Manual stellar position</option>{astronomy.hasEphemeris&&<option value="ephemeris">Date and location</option>}</select></label>
+    <label>Geometry <select aria-label="Geometry mode" className="ml-1 rounded bg-neutral-800 p-1" value={observation.mode} onChange={e=>{setPlay(false);setFollow(false);setView(pointing);setObservation(o=>({...o,mode:e.target.value as Observation['mode']}));}}><option value="manual">Manual stellar position</option>{astronomy.hasEphemeris&&<option value="ephemeris">Date and location</option>}</select></label>
+    {base.id==='earth'&&<button className="rounded border border-amber-200/30 bg-amber-200/5 px-2 py-1 text-amber-100 hover:bg-amber-200/15" onClick={showEclipse} title="Jump to totality over Dallas on 8 April 2024">Dallas eclipse</button>}
     <label>UTC <input aria-label="Observation UTC" className="rounded bg-neutral-800 p-1" type="datetime-local" value={observation.date.slice(0,16)} onChange={e=>{if(e.target.value)setObservation(o=>({...o,date:e.target.value+':00Z'}));}}/></label>
     <label>Lat <input aria-label="Latitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-90} max={90} value={observation.latitude} onChange={e=>setObservation(o=>({...o,latitude:Math.max(-90,Math.min(90,Number(e.target.value)))}))}/></label>
     <label>Lon E <input aria-label="Longitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-180} max={180} value={observation.longitude} onChange={e=>setObservation(o=>({...o,longitude:Math.max(-180,Math.min(180,Number(e.target.value)))}))}/></label>
    </div>
-   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex items-center gap-4 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><span className="text-[10px] text-neutral-400">10-minute steps · 3 seconds per view</span></div>}
+   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex flex-wrap items-center gap-2 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><label className="text-[11px]">Step <select aria-label="Time step" className="rounded bg-neutral-800 p-1" value={stepMinutes} onChange={e=>setStepMinutes(Number(e.target.value))}>{[1,5,10,30,60].map(step=><option value={step} key={step}>{step} min</option>)}</select></label><span className="text-[10px] text-neutral-400">3 seconds per view</span></div>}
    <p className="text-[10px] text-neutral-400">{observation.mode==='manual'?'Manual illumination; date and location orient catalogue stars and companions. ':''}{astronomy.note}</p>
    <p className="mt-1 text-center text-[10px] text-neutral-500">Drag to look · scroll to zoom · {refraction?'apparent view / geometric stellar coordinates':'geometric rays'} · terrain is illustrative</p>
   </section>

@@ -174,6 +174,7 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
    ['Rayleigh τ at 550 nm',s.tauR.g.toFixed(4)],['Absorption τ at 550 nm',s.tauA.g.toFixed(4)],
    ['Cloud extinction τ',String(Number(p.world.clouds.opticalDepth.toPrecision(3)))],['Ozone column',`${p.world.ozoneDU.toFixed(0)} DU`],
    ['Bolometric stellar flux',`${s.fluxWm2.toPrecision(4)} W/m²`],['Direct horizontal',`${s.directLux.toPrecision(3)} lx`],
+   ...(s.starTransmission<.99999?[['Visible photospheric light', (s.starTransmission*100).toFixed(3)+'%']]:[]),
    ['Reflected body direct',`${s.secondaryDirectLux.toPrecision(3)} lx`],
    ...(model ? [['Airglow horizontal',`${Number((1000*(s.airglowLux??0)).toPrecision(3))} mlx`]] : []),
    ['Diffuse horizontal',`${s.diffuseLux.toPrecision(3)} lx`],['Total horizontal',`${s.lux.toPrecision(4)} lx`],
@@ -187,6 +188,7 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
   <details className="mt-3 text-[10px] text-neutral-400"><summary className="cursor-pointer text-amber-100">Evidence and model limits</summary>
    <p className="my-2 text-neutral-200">{p.world.provenance.status}</p><p>{p.world.provenance.assumptions}</p>
    <p className="my-2">The model uses 48 spectral bands, spherical primary-ray refraction, single scattering and a 16-stream approximation for multiple scattering. Refraction uses a single reference wavelength and prescribed density profiles. Stellar catalogue is incomplete, especially from distant systems. Earth and Mars airglow use reference layers. Stellar UV activity, diffuse Milky Way light and local weather are unknown.</p>
+   {s.starTransmission<.99999&&<p className="my-2 text-amber-100">Eclipse brightness is approximate. A spherical planet and simplified transport across the shadow limit timing and sky brightness.</p>}
    {p.world.provenance.sources.map(source=><a key={source.url} className="my-1 block underline" href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}
    <a className="my-2 block underline text-amber-100" href={modelNotesUrl} target="_blank" rel="noreferrer">Full model notes, sources and limitations</a>
    <a className="block underline" href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noreferrer">Star data: HYG / David Nash · CC BY-SA 4.0</a>
