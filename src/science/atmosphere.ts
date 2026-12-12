@@ -26,7 +26,7 @@ export interface SkyOptions {
 }
 export interface Optics {
   lines: LineAbsorption;
-  /** Extinction by gas (Rayleigh + methane), haze, ozone, cloud and O₂ pairs. */
+  /** Extinction by gas (Rayleigh + methane), haze, trace absorbers, cloud and O₂ pairs. */
   extinction: Float64Array[];
   rayleigh: Float64Array; aerosol: Float64Array; cloud: Float64Array;
   aerosolG: Float64Array;
@@ -67,6 +67,19 @@ export function wavelengthValue(values:Vec3,nm:number):number {
 export function molecularColumn(w:Pick<WorldSpec, 'pressureBar' | 'gravityMs2' | 'molarMass'>):number {
   return w.pressureBar*1e5/w.gravityMs2/(w.molarMass*1e-3)*6.02214076e23;
 }
+function traceDepth(w:WorldSpec,nm:number) {
+  const knots=w.traceAbsorption;
+  if(!knots?.length)return 0;
+  if(nm<=knots[0][0])return knots[0][1];
+  for(let j=1;j<knots.length;j++){
+    const [x,b]=knots[j];
+    if(nm<=x){
+      const [lo,a]=knots[j-1];
+      return a+(b-a)*(nm-lo)/(x-lo);
+    }
+  }
+  return knots[knots.length-1][1];
+}
 export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
   const {rayleigh, isotropic: rayleighIsotropic} = rayleighMixture(w.gases, molecularColumn(w));
   const lines = makeLineAbsorption(w, o.absorptionOn ? molecularColumn(w) : 0);
@@ -79,7 +92,7 @@ export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
     const sigma=m[0]>0 ? Math.exp(.5*z*(z-1)*Math.log(m[0])+(1-z*z)*Math.log(m[1])+.5*z*(z+1)*Math.log(m[2])):0;
     return Float64Array.of(rayleigh[i]+(o.absorptionOn?ch4Column*sigma:0),
       w.aerosol.density*o.aerosolScale*(550/nm)**w.aerosol.angstrom,
-      o.absorptionOn?w.ozoneDU*2.687e20*OZONE[i]:0,w.clouds.opticalDepth,lines.pairs[i]);
+      o.absorptionOn?w.ozoneDU*2.687e20*OZONE[i]+traceDepth(w,nm):0,w.clouds.opticalDepth,lines.pairs[i]);
   });
   return {extinction,lines,rayleigh,rayleighIsotropic,
     aerosol:Float64Array.from(NM,(nm,i)=>extinction[i][1]*Math.max(0,Math.min(1,w.aerosol.albedo*wavelengthValue(w.aerosol.tint,nm)))),

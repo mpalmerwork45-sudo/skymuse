@@ -128,10 +128,12 @@ const PRESETS: Preset[] = [
   },
   {
     id: 'venus', name: 'Venus', group: 'Solar System',
-    blurb: 'A solid surface beneath a dense CO₂ atmosphere and an optically thick cloud layer. Cloud and absorber profiles remain approximate.',
+    blurb: 'Venera 11 measured diffuse amber daylight beneath Venus’s thick clouds. This model uses the probe’s spectrum and a mean atmospheric profile.',
     star: SOL, distanceAU: 0.723, pressureBar: 92, scaleHeightKm: 15.9, gravityMs2: 8.87, molarMass: 43.45,
     gases: { co2: 0.965, n2: 0.035 },
-    aerosol: { name: 'Sulfuric-acid droplets', density: 2.5, g: 0.75, albedo: 0.99, angstrom: 0.8, tint: [1, 0.84, 0.58] },
+    // Sulfuric acid droplets belong to the elevated cloud deck. The
+    // separate lower-atmosphere extinction is predominantly gaseous.
+    aerosol: { name: 'No near-surface haze', density: 0, g: 0.75, albedo: 0.99, angstrom: 0.8, tint: [1, 1, 1] },
     ozoneDU: 0, surfaceColor: '#7d6242', groundAlbedo: 0.1, horizonDiffuse: false,
   },
   {
@@ -342,6 +344,8 @@ export interface WorldSpec extends Omit<Preset, 'star'> {
   provenance: Provenance;
   /** Reference vertical density, otherwise isothermal. */
   densityProfile?: DensityProfile;
+  /** Effective optical depths in the 25 km trace absorber layer, [nm, depth]. */
+  traceAbsorption?: [number, number][];
   /** Conservative one-Earth-mass habitable-zone limits for comparison presets. */
   habitableZone?: HabitableZone;
 }
@@ -368,6 +372,12 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
   const luminosity = p.star.radiusSun ** 2 * (p.star.tempK / 5772) ** 4;
   return {
     ...base, star: {...p.star, spectrum: p.star.spectrum ?? 'blackbody', luminosity}, radiusKm: RADII[p.id] ?? 6371,
+    // Effective absorption, inferred from ten positions along the measured
+    // Venera 11 zenith spectrum. See docs/sky-realism-audit/check-venus.mjs.
+    traceAbsorption: p.id==='venus' ? [
+      [450,.0703],[480,.0585],[520,.0092],[550,.0004],[600,.0028],
+      [650,.0279],[690,.1181],[730,.0809],[790,.2159],[830,.1846],
+    ] : undefined,
     ozoneDU: p.ozoneDU, densityProfile: p.id==='earth'?'us76':p.id==='venus'?'vira':undefined,
     aerosolHeightKm: p.id === 'earth' ? 1.2 : p.id === 'pluto' ? 50 : p.id === 'titan' ? 40 : Math.max(1,p.scaleHeightKm*.55),
     clouds: {opticalDepth:cloud[0], centreKm:cloud[1], sigmaKm:cloud[2], singleScatteringAlbedo:cloud[3], g:.85},
@@ -377,6 +387,7 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
       epoch: 'Catalogue reference values; not a live weather observation',
       sources: p.id==='venus' ? [
         {label:'NASA Venus reference atmosphere, table 3.1.1',url:'https://ntrs.nasa.gov/api/citations/20070032693/downloads/20070032693.pdf#page=10'},
+        {label:'Venera 11 daylight spectrum, figure 9',url:'https://www.nasa.gov/wp-content/uploads/2019/04/niac_2019_phi_brandon_powerbeaming_tagged.pdf#page=15'},
         {label:'NASA Venus fact sheet',url:'https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html'},
       ] : fictional ? [] : exoplanet
         ? [{label:'NASA Exoplanet Archive',url:'https://exoplanetarchive.ipac.caltech.edu/'}]
@@ -384,7 +395,7 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
            {label:'JPL satellite parameters',url:'https://ssd.jpl.nasa.gov/sats/phys_par/'}],
       assumptions: (fictional ? 'All planetary and stellar parameters are authored assumptions. ' : exoplanet ? 'Atmosphere, weather, rotation, observer frame and surface are assumed. A PHOENIX stellar atmosphere represents the host spectrum. ' : '') +
         (p.id==='earth'?'U.S. Standard Atmosphere density profile with exponential haze. ':
-         p.id==='venus'?'Mean Venus International Reference Atmosphere density and an assumed cloud layer. ':
+         p.id==='venus'?'Mean Venus reference density, a sulfuric acid cloud deck and effective absorption inferred from Venera 11 daylight. The absorber identity and altitude are uncertain. ':
         'Spherical exponential gas and haze profiles with prescribed cloud layer. ') +
         'Aerosol optical properties and surface reflectance are approximate. See model notes for accuracy limits.',
     },

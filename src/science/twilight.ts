@@ -206,7 +206,7 @@ export function solveTwilight(w:WorldSpec,s:SkyState,lookup:ColumnLookup,rho:Flo
 export function twilightKey(w:WorldSpec,s:SkyState,lookup:ColumnLookup) {
   return JSON.stringify(['twilight-v1',HEIGHTS,RES,ZERO,N,BANDS,lookup.g,w.gases,w.pressureBar,
     w.molarMass,w.gravityMs2,w.temperatureK,w.aerosol,w.clouds,w.surfaceColor,w.groundAlbedo,
-    w.ozoneDU,s.aerosolScale,s.absorptionOn],(_,v)=>typeof v==='number'?Number(v.toPrecision(12)):v);
+    w.ozoneDU,s.aerosolScale,s.absorptionOn,...(w.traceAbsorption?[w.traceAbsorption]:[])],(_,v)=>typeof v==='number'?Number(v.toPrecision(12)):v);
 }
 
 type Cache = {key:string,field:TwilightField};

@@ -194,7 +194,8 @@ export function resolveCustomWorld(draft: CustomWorldDraft): CustomWorldResult {
     && GAS_SPECIES.every(({key})=>Math.abs((gases[key]??0)-(template.gases[key]??0))<1e-6);
   const densityProfile = unmodifiedGas ? template.densityProfile : undefined;
   const world: WorldSpec = {
-    ...template, densityProfile, id: CUSTOM_WORLD_ID, name: draft.name.trim(), group: 'Custom',
+    ...template, densityProfile, traceAbsorption: unmodifiedGas ? template.traceAbsorption : undefined,
+    id: CUSTOM_WORLD_ID, name: draft.name.trim(), group: 'Custom',
     blurb: 'A custom planet with user-selected stellar, surface and atmospheric properties.',
     star, distanceAU, radiusKm, gravityMs2, temperatureK,
     pressureBar, molarMass: molarMass || 28.97,
@@ -207,7 +208,7 @@ export function resolveCustomWorld(draft: CustomWorldDraft): CustomWorldResult {
     rings: false, habitableZone: undefined,
     provenance: {
       status: 'Custom scenario', epoch: 'User-defined scenario', sources: [],
-      assumptions: `User-selected inputs based on ${template.name}. Gas fractions are mole/volume fractions. Surface density uses the ideal-gas law. ${densityProfile==='us76'?'Earth’s standard vertical density profile is retained.':densityProfile==='vira'?'Venus’s reference density profile is retained.':'The gas profile is isothermal and hydrostatic.'} Haze and cloud scattering properties are inherited from the starting world. Chemistry, condensation and radiative equilibrium are not solved.`,
+      assumptions: `User-selected inputs based on ${template.name}. Gas fractions are mole/volume fractions. Surface density uses the ideal-gas law. ${densityProfile==='us76'?'Earth’s standard vertical density profile is retained.':densityProfile==='vira'?'Venus’s density profile and the Venera 11 absorption estimate are retained.':'The gas profile is isothermal and hydrostatic.'} Haze and cloud scattering properties are inherited from the starting world. Chemistry, condensation and radiative equilibrium are not solved.`,
     },
   };
   return { ...derived, world };

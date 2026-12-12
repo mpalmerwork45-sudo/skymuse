@@ -57,3 +57,24 @@ test('the Venus reference density and temperature follow VIRA and preserve the h
  draft.pressureBar='45';
  assert.equal(m.resolveCustomWorld(draft).world.densityProfile,undefined);
 });
+
+test('the Venus daylight model follows the broad Venera 11 spectrum away from the fit points',()=>{
+ const venus=m.WORLDS.find(w=>w.id==='venus');
+ const o={sunElevDeg:70,sunAzDeg:90,aerosolScale:1,absorptionOn:true,eyeAdapted:false,exposure:1};
+ const t=m.computeTransport(venus,o,{...m.STANDARD,width:4,height:16});
+ // Graphical readings in W m^-2 sr^-1 μm^-1. These measure agreement with
+ // the rest of the same curve, not an independent site or weather forecast.
+ for(const [nm,observed] of [[460,16],[500,34],[540,64],[590,83],[640,79],[680,55],[720,62],[750,61]]) {
+   assert.ok(venus.traceAbsorption.every(([x])=>x!==nm));
+   const result=1000*t.zenithSpectrum[m.NM.indexOf(nm)];
+   assert.ok(Math.abs(result/observed-1)<.1,nm+' nm: '+result);
+ }
+ assert.ok(t.lux>11000&&t.lux<14000);
+ assert.ok(t.singleLux<1e-8);
+ const clear=m.computeSky(venus,{...o,absorptionOn:false});
+ assert.equal(clear.tauA.g,0);
+ assert.deepEqual(clear.tauR,m.computeSky(venus,o).tauR);
+ const draft=m.draftFromWorld(venus);
+ draft.pressureBar='30';
+ assert.equal(m.resolveCustomWorld(draft).world.traceAbsorption,undefined);
+});

@@ -141,3 +141,34 @@ From **Earth**, choose **Dallas eclipse**. At 32.78° N and 96.8° W on 8 April 
 * At resolved scales the renderer adds the smooth white-light coronal profile from [Emde & Mayer, eq. 5](https://acp.copernicus.org/articles/7/2259/2007/acp-7-2259-2007.pdf) and blends to the [Baumbach approximation](https://www.swsc-journal.org/articles/swsc/pdf/2021/01/swsc200025.pdf#page=5) from 1.5 to 1.7 solar radii. It tapers out from 8 to 15 radii. This is a display of the attenuated source without streamers, prominences or an extra contribution to the atmospheric illumination budget.
 
 Run `node tests/eclipse.test.mjs` for disc normalization, analytic overlap and annulus checks, ring gaps, contact times and the shadowed sky. The browser checks include complete photospheric occultation and the visible corona.
+
+## Venus from the surface
+
+### The dark circle overhead
+
+The [original upward view](venus-before.png) showed a dark disc centred on the zenith. A local approximation to refractive bending extrapolated a second intersection with the ground thousands of kilometres away. Even rays escaping the atmosphere could hit this fictitious ground. The shader now respects the full spherical trace and restricts the terrain approximation to 35 km. [The same view after the geometric fix](venus-overhead.png) isolates that change, before recalibrating the colour. The browser regression scans the central cap in both projections, with and without terrain. A real feature of strong refraction remains. In the model a grazing ray can turn back toward the ground.
+
+### Density and daylight
+
+[View the calibrated daytime sky in fisheye projection](venus-daylight.png) with the Sun at 45°. Scattering in the thick cloud deck and dense gas blurs the Sun into diffuse light.
+
+The mean [Venus International Reference Atmosphere, table 3.1.1](https://ntrs.nasa.gov/api/citations/20070032693/downloads/20070032693.pdf#page=10) gives density and temperature at 10 km intervals. The new profile has 0.263% of the gas column above 60 km. Using the 15.9 km surface scale height everywhere gave 2.30%. The total molecular column still comes from pressure and gravity. Refraction uses the relative density curve with an ideal-gas surface refractivity. Near the ground, real-gas and local thermal structure add uncertainty.
+
+An exponential layer of tinted sulfuric acid droplets at the surface had suppressed green light by more than an order of magnitude. The main cloud is now confined to a Gaussian deck centred on 58 km with 5 km standard deviation, optical thickness 30 and single-scattering albedo 0.999. [Venera 11 and 12](https://doi.org/10.1016/0019-1035%2883%2990213-0) found visible optical thicknesses of about 29 and 38 below 63 km. [A review of the lower atmosphere](https://doi.org/10.1029/2006JE002794) discusses the 450–600 nm absorption at 10–30 km. Its attribution to gaseous sulfur remains uncertain.
+
+For the remaining absorption we use a phenomenological spectrum. The [spectrometer](https://ntrs.nasa.gov/api/citations/19790017791/downloads/19790017791.pdf#page=5) viewed a cone around the zenith. We read radiance from the surface curve in [figure 9a of the NASA NIAC report](https://www.nasa.gov/wp-content/uploads/2019/04/niac_2019_phi_brandon_powerbeaming_tagged.pdf#page=15) and adopted 20° solar zenith angle. At ten wavelengths we solved for the extra vertical absorption needed to reproduce these readings. All use the existing 25 ± 8 km trace absorber layer. These effective depths incorporate unresolved molecular bands, including the broad red features, and depend on our cloud and gas model. The model interpolates optical depth linearly, holding the 450 nm value constant toward the violet where the instrument has no coverage. It does not identify the molecules or measure their altitude.
+
+| Wavelength (nm) | Venera 11, approximate | Sky model |
+| ---: | ---: | ---: |
+| 460 | 16 | 15.2 |
+| 500 | 34 | 32.4 |
+| 540 | 64 | 62.5 |
+| 590 | 83 | 81.4 |
+| 640 | 79 | 78.3 |
+| 680 | 55 | 55.3 |
+| 720 | 62 | 62.6 |
+| 750 | 61 | 57.3 |
+
+Radiance is in W m⁻² sr⁻¹ μm⁻¹. None of these rows was fitted. Among 29 interpolated wavelengths the mean absolute percentage difference is 3.34% and the largest is 10.69%. This tests interpolation of the same low-resolution curve. It cannot verify brightness under different clouds or Sun angles. The modeled zenith at that geometry is 4821 cd/m², with CIE x, y of 0.450, 0.448, and the hemispheric illuminance is about 12,300 lux. The Venera 13 curve in the same figure illustrates the large variability.
+
+Run `node docs/sky-realism-audit/check-venus.mjs` to compare all 39 readings. Add `--fit` to recompute the ten control points by bisection. Changing the primary gas mixture, planetary size, gravity, pressure or temperature in the editor drops the reference profile and the fitted absorption. Changing the star alone keeps them.

@@ -21,6 +21,8 @@ Illuminated moons and parent planets also light the sky and ground. Their contri
 
 On Earth, select **Dallas eclipse** to follow the Sun during totality on 8 April 2024. Step the time in minutes to see the photosphere, corona and [light scattered across the Moon’s shadow](docs/sky-realism-audit/README.md#solar-eclipses). Dragging the sky releases tracking. Use **Follow star** to resume.
 
+On **Venus**, set stellar elevation to 45° and open the fisheye view. The cloud deck hides the Sun. The [daylight model and overhead views](docs/sky-realism-audit/README.md#venus-from-the-surface) use the Venera 11 spectrum and the Venus International Reference Atmosphere.
+
 ## See the upper atmosphere
 
 Try Earth between −6° and −12° to see [twilight from sunlight scattered across the planetary shadow](docs/sky-realism-audit/README.md#twilight). The Earth comparisons share the same terrestrial density layers.
