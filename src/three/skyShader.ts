@@ -164,6 +164,19 @@ float terrainHeight(vec2 p){
  float taper=1.-exp(-dot(p,p)/.03);
  return taper*(.012*sin(p.x*4.1)*sin(p.y*3.2)+.004*sin(p.x*19.2+p.y*7.1));
 }
+// Height and horizontal gradient of the same surface. Grazing rays
+// need the local slope: using only a global slope bound can stall at a
+// near miss and let light leak through a more distant hillside.
+vec3 surfaceShape(vec2 p){
+ float r2=dot(p,p),s=sqrt(max(.001,uRadius*uRadius-r2));
+ vec3 shape=vec3(-r2/(uRadius+s),-p/s);
+ if(!uTerrain)return shape;
+ float x=p.x*4.1,z=p.y*3.2,q=dot(p,vec2(19.2,7.1));
+ float sx=sin(x),sz=sin(z),env=exp(-r2/.03);
+ float wave=.012*sx*sz+.004*sin(q);
+ vec2 grad=.012*vec2(4.1*cos(x)*sz,3.2*sx*cos(z))+.004*cos(q)*vec2(19.2,7.1);
+ return shape+vec3((1.-env)*wave,(1.-env)*grad+wave*(2./.03)*env*p);
+}
 float surfaceY(vec2 p){float r2=dot(p,p);return -r2/(uRadius+sqrt(max(0.,uRadius*uRadius-r2)))+terrainHeight(p);}
 vec3 bendOffset(vec3 ray,float distance){
  vec3 acceleration=vec3(0.,uRefractionGradient,0.)-ray*(uRefractionGradient*ray.y);
@@ -188,11 +201,24 @@ float terrainHit(vec3 ray,float escaped){
  if(escaped>.5||base>35.)base=-1.;
  if(!uTerrain)return base;
  if(ray.y>.08&&base<0.)return -1.;
+ vec3 acceleration=vec3(0.,uRefractionGradient,0.)-ray*(uRefractionGradient*ray.y);
  float t=0.;
- for(int j=0;j<96;j++){
-  vec3 p=rayPoint(ray,t);float h=p.y-surfaceY(p.xz);
-  if(h<.00005)return t;
-  t+=clamp(h*.8/(.12+max(0.,-ray.y)),.0001,.5);
+ for(int j=0;j<144;j++){
+  vec3 v=ray+acceleration*t,p=vec3(0.,uHeight,0.)+t*(ray+.5*t*acceleration);
+  vec3 shape=surfaceShape(p.xz);
+  float h=p.y-shape.x;
+  if(h<.000002)return t;
+  // The terrain cannot rise by more than 16 m above the reference
+  // surface. An outward, escaping ray above it has cleared the hills.
+  if(escaped>.5&&p.y>.016&&v.y>=0.)return -1.;
+  float slope=v.y-dot(shape.yz,v.xz);
+  // Bound the curvature of the sine terms by 2.01 per km. The near
+  // taper contributes at most 2.4 per km, negligible past 0.6 km.
+  // Step to the first zero of h + slope*s - curvature*s²/2.
+  float curvature=(dot(p.xz,p.xz)<.36?4.6:2.15)*max(1.,dot(v,v))+2.*abs(uRefractionGradient);
+  float root=sqrt(slope*slope+2.*curvature*h);
+  float advance=slope<0.?2.*h/(root-slope):(slope+root)/curvature;
+  t+=clamp(.98*advance,.00001,.5);
   if(t>35.)break;
  }return base;
 }
@@ -260,7 +286,8 @@ void main(){
  vec4 light=sky;
  if(hit>=0.){
   vec3 p=rayPoint(ray,hit);
-  float e=.0002;vec3 normal=normalize(vec3(surfaceY(p.xz-vec2(e,0.))-surfaceY(p.xz+vec2(e,0.)),2.*e,surfaceY(p.xz-vec2(0.,e))-surfaceY(p.xz+vec2(0.,e))));
+  vec2 gradient=surfaceShape(p.xz).yz;
+  vec3 normal=normalize(vec3(-gradient.x,1.,-gradient.y));
   float diffuseFactor=.5*(1.+normal.y);vec4 direct=vec4(0.);
   for(int l=0;l<13;l++){
    if(l>=uGroundLightCount)break;
@@ -271,8 +298,7 @@ void main(){
     flatBeam+=source.a*max(0.,d.y);beam+=source.a*max(0.,dot(normal,d))*terrainShadow(p,d);}
    direct+=uGroundLighting[l]*beam/max(flatBeam,1e-8);
   }
-  float textureFactor=1.;
-  light=(uGroundDiffuse*diffuseFactor+direct)*textureFactor;
+  light=uGroundDiffuse*diffuseFactor+direct;
   // Numerical finite-path extinction on the local quadratic ray; homogeneous source-function
   // approximation for nearby terrain inscattering (documented separately).
   Path localCols=foregroundColumn(ray,hit);

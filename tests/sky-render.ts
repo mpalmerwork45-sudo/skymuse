@@ -148,6 +148,21 @@ try{
  check('Actual fisheye places a horizon star on the rim',rim>0&&centre===0,{centre,rim});gallery('Airless 180° fisheye: horizon star on rim');
  resize(320,200);
  setup(world('earth'),{sunElevDeg:45});point(180,35);render();const earthPixel=raw(160,100);check('Earth daylight side sky is spectrally blue',earthPixel[2]>earthPixel[0]*1.3,earthPixel);gallery('Earth · 45° stellar elevation');
+ // A height field seen from above has no holes below the skyline.
+ // Zoom in on near-tangent rays that used to exhaust the distance march.
+ sky.uniforms.uTerrain.value=true;
+ for(const yaw of [67,88]){
+   point(yaw,1,4);render();const scene=fullRaw();
+   let holes=0,terrainPixels=0;
+   for(let x=0;x<target.width;x++){
+     let skySeen=false;
+     for(let y=0;y<target.height;y++){
+       if(scene[4*(target.width*y+x)+3]<.5)skySeen=true;
+       else {terrainPixels++;if(skySeen)holes++;}
+     }
+   }
+   check('Continuous terrain silhouette at '+yaw+'° heading',holes===0&&terrainPixels>0&&terrainPixels<target.width*target.height,{holes,terrainPixels});
+ }
  setup(world('earth'),{sunElevDeg:2});point(90,8);render();gallery('Earth · 2° · adapted display');
  setup(world('mars'),{sunElevDeg:2});point(90,8);render();gallery('Mars · assumed dust optics');
  setup(world('venus'),{sunElevDeg:45});point(90,45);render();const centreVenus=raw(160,100),leftVenus=raw(130,100);check('Opaque Venus clouds remove the direct stellar image',Math.abs(centreVenus[0]/leftVenus[0]-1)<.2,{centreVenus,leftVenus});gallery('Venus · 45° · prescribed clouds');
