@@ -2,7 +2,7 @@
 
 Explore 34 planetary, lunar, exoplanet and fictional skies using spectral atmospheric transport, a catalogue starfield and physical viewing geometry.
 
-The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, approximate hemispheric multiple scattering, finite stellar discs, reflected companion illumination, measured methane/ozone absorption data, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” is an SDR viewing approximation, not a calibrated reproduction of human vision.
+The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, approximate hemispheric multiple scattering, finite stellar discs, reflected companion illumination, [molecular absorption](docs/sky-realism-audit/README.md) including oxygen pairs, ozone, methane, water and ammonia, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” is an SDR viewing approximation, not a calibrated reproduction of human vision.
 
 For a side-by-side comparison of the same atmosphere under five stellar spectra, see the [stellar sky audit and rendered comparisons](docs/stellar-sky-audit/README.md). Read the [model specification, audit changes, sources and remaining limitations](docs/science-model.md). The [original audit](docs/science-authenticity-audit.md) and its evidence describe the pre-fix implementation.
 

@@ -45,7 +45,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
     const layers=[];
     for(let j=0;j<heights.length-1;j++) {
       const c=verticalColumn(g,heights[j],heights[j+1]);
-      const tau=opticalDepth(s.optics,i,c);
+      const tau=opticalDepth(s.optics,i,c,Math.exp(-heights[j+1]/g.gasH));
       const tr=s.optics.rayleigh[i]*c[0],tm=s.optics.aerosol[i]*c[1],tc=s.optics.cloud[i]*c[3],scat=tr+tm+tc;
       const asym=scat>0?(tm*s.optics.aerosolG[i]+tc*w.clouds.g)/scat:0;
       let source=0,muWeighted=0;
@@ -95,16 +95,17 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
   const profile=diffuseProfile(w,s,lookup,layers,thermalOn);
   const cap=stellarDisc(direction(0,opts.sunElevDeg),s.starAngularDeg*DEG/2,
     s.starAngularDeg>2?quality.discSamples:8);
-  const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*4);
+  const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*8);
   const diffuseSpectrum=new Float64Array(BANDS);
   let meanLuminance=0,singleLux=0,multipleLux=0;
   for(let y=0;y<height;y++) {
     // Quadratically concentrated samples at the horizon, with endpoints included.
     const elevation=(y/(height-1))**2*Math.PI/2;
     const ray=raySegments(g,p,[Math.cos(elevation),Math.sin(elevation),0],steps);
-    const total:Column=[0,0,0,0];
-    for(const q of ray.segments) for(let k=0;k<4;k++) total[k]+=q.density[k]*q.ds;
-    columns.set(total,y*4);
+    const total:Column=[0,0,0,0,0];
+    for(const q of ray.segments) for(let k=0;k<total.length;k++) total[k]+=q.density[k]*q.ds;
+    columns.set(total.slice(0,4),y*4);
+    columns[(height+y)*4]=total[4];
     const lo=y===0?0:((y-.5)/(height-1))**2*Math.PI/2;
     const hi=y===height-1?Math.PI/2:((y+.5)/(height-1))**2*Math.PI/2;
     const sinLower=Math.sin(lo),sinUpper=Math.sin(hi);
@@ -115,6 +116,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
       const atten=new Float64Array(BANDS).fill(1),L=new Float64Array(BANDS),L1=new Float64Array(BANDS),Lm=new Float64Array(BANDS);
       // In a spherical atmosphere ray positions, tangent directions and all
       // density samples at this elevation rotate together about the zenith.
+      let gasBefore=0;
       for(const seg of ray.segments) {
         const position:Vec3=[east*seg.p[0],seg.p[1],south*seg.p[0]];
         const tangent:Vec3=[east*seg.direction[0],seg.direction[1],south*seg.direction[0]];
@@ -126,13 +128,13 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
         const f=Math.min(1,Math.max(0,(seg.h-profile.heights[at])/(profile.heights[at+1]-profile.heights[at])));
         for(let i=0;i<BANDS;i++) {
           if(atten[i]<1e-14) continue;
-          const tau=opticalDepth(s.optics,i,dc),tr=s.optics.rayleigh[i]*dc[0],tm=s.optics.aerosol[i]*dc[1],tc=s.optics.cloud[i]*dc[3];
+          const tau=opticalDepth(s.optics,i,dc,gasBefore),tr=s.optics.rayleigh[i]*dc[0],tm=s.optics.aerosol[i]*dc[1],tc=s.optics.cloud[i]*dc[3];
           let single=0;
           for(let k=0;k<cap.length;k++) {
             const light=sunlight[k];if(!light) continue;
             const molecularPhase = phases[k].r + s.optics.rayleighIsotropic[i] * (1 / (4 * Math.PI) - phases[k].r);
             const phase=tr*molecularPhase+tm*phaseHG(phases[k].mu,s.optics.aerosolG[i])+tc*phaseHG(phases[k].mu,w.clouds.g);
-            single+=s.spectrum[i]*cap[k].weight*light.focusing*Math.exp(-opticalDepth(s.optics,i,light.columns))*phase;
+            single+=s.spectrum[i]*cap[k].weight*light.focusing*Math.exp(-opticalDepth(s.optics,i,light.columns,gasBefore+.5*dc[0]))*phase;
           }
           const up=profile.up[i][at]*(1-f)+profile.up[i][at+1]*f;
           const down=profile.down[i][at]*(1-f)+profile.down[i][at+1]*f;
@@ -147,6 +149,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
           L1[i]+=rayGain*atten[i]*single*integral;Lm[i]+=rayGain*atten[i]*multiple*integral;
           atten[i]*=Math.exp(-tau);
         }
+        gasBefore+=dc[0];
       }
       const colour=rgb(L),offset=(y*width+x)*4;
       radiance.set([...colour,1],offset);

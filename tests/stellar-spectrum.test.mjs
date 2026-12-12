@@ -25,7 +25,11 @@ test('band-averaged PHOENIX templates reproduce full-resolution source photometr
 });
 
 test('clear Earth direct beam is consistent with the ASTM G173 air mass 1.5 reference', () => {
+  // ASTM G173 specifies 1.42 cm precipitable water. Represent the same
+  // 14.2 kg/m² column using a well-mixed trace amount at fixed pressure.
+  const water = 14.2 / .01801528 * 6.02214076e23 / m.molecularColumn({...earth,pressureBar:1.01325});
   const world = {...earth, pressureBar:1.01325, ozoneDU:340,
+    gases:{...earth.gases,n2:earth.gases.n2-water,h2o:water},
     aerosol:{...earth.aerosol, density:.084 * (500/550)**earth.aerosol.angstrom}};
   const o = {sunElevDeg:41.81, sunAzDeg:0, aerosolScale:1, absorptionOn:true, eyeAdapted:false, exposure:1};
   const sky = m.computeSky(world, o);
@@ -34,8 +38,11 @@ test('clear Earth direct beam is consistent with the ASTM G173 air mass 1.5 refe
   assert.ok(Math.abs(beamLux/97142.25-1) < .025, String(beamLux));
   const centre = m.observerRayLookup(world).sample(m.direction(0,o.sunElevDeg));
   // Reference transmissions from ratios of the two ASTM spectra integrated in 10 nm bins.
-  for (const [nm, reference] of [[440,.60100],[550,.73199],[680,.84659]]) {
+  for (const [nm, reference, tolerance=.015] of [
+    [440,.60100],[550,.73199],[580,.73364],[630,.76788],[650,.80099],[680,.84659],
+    [690,.74995,.02],[720,.74113,.055],[760,.57409,.04],[770,.81871],[820,.75082,.07],
+  ]) {
     const direct = centre.focusing * Math.exp(-m.opticalDepth(sky.optics, (nm-360)/10, centre.columns));
-    assert.ok(Math.abs(direct-reference) < .015, nm + ' nm transmission');
+    assert.ok(Math.abs(direct-reference) < tolerance, nm + ' nm transmission');
   }
 });

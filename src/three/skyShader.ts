@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LINE_MIN_POWER, LINE_STEPS_PER_OCTAVE, LINE_ROWS } from '../science/absorption';
 import type { WorldSpec } from '../science/worlds';
 import type { SkyState } from '../science/atmosphere';
 import type { TransportResult } from '../science/transport';
@@ -27,7 +28,7 @@ float fisheyeMask(vec2 uv){return uFisheye?step(length((uv*2.-1.)*uResolution/mi
 const fragment=`precision highp float;
 varying vec2 vUv;
 ${projectionGLSL}
-uniform sampler2D uSky,uColumns,uSpectral,uBodyReflectance;
+uniform sampler2D uSky,uColumns,uSpectral,uBodyReflectance,uLineDepth;
 uniform sampler2D uRefractionForward,uRefractionInverse;
 uniform vec2 uRefractionMin;
 uniform float uRefractionSize,uRefractionGain,uRefractionGradient;
@@ -68,25 +69,36 @@ vec2 skyUV(vec3 d){
  float h=sqrt(max(0.,asin(clamp(d.y,-1.,1.)))/(PI*.5));
  return vec2((coordinate*(uSkyWidth-1.)+.5)/uSkyWidth,(h*(uSkyHeight-1.)+.5)/uSkyHeight);
 }
-vec4 column(vec3 d){float h=sqrt(max(0.,asin(clamp(d.y,-1.,1.)))/(PI*.5));return texture2D(uColumns,vec2((h*(uSkyHeight-1.)+.5)/uSkyHeight,.5));}
-vec3 spectralLight(vec4 cols,bool disc){
+struct Path {vec4 cols;float pairs;};
+Path column(vec3 d){
+ float h=sqrt(max(0.,asin(clamp(d.y,-1.,1.)))/(PI*.5));
+ float x=(h*(uSkyHeight-1.)+.5)/uSkyHeight;
+ return Path(texture2D(uColumns,vec2(x,.25)),texture2D(uColumns,vec2(x,.75)).r);
+}
+float transmission(float x,Path path){
+ vec4 ext=texture2D(uSpectral,vec2(x,.125));
+ float pairs=texture2D(uSpectral,vec2(x,.875)).x*path.pairs;
+ float m=path.cols.x*exp2(${-LINE_MIN_POWER}.);
+ float row=log2(max(m,1.))*${LINE_STEPS_PER_OCTAVE}.;
+ float lines=texture2D(uLineDepth,vec2(x,(row+.5)/${LINE_ROWS}.)).r*min(1.,m);
+ return exp(-dot(ext,path.cols)-pairs-lines);
+}
+vec3 spectralLight(Path cols,bool disc){
  vec3 c=vec3(0.);
  for(int i=0;i<48;i++){
   float x=(float(i)+.5)/48.;
-  vec4 ext=texture2D(uSpectral,vec2(x,.125));
   vec3 light=texture2D(uSpectral,vec2(x,disc?.625:.375)).rgb;
-  c+=light*exp(-dot(ext,cols));
+  c+=light*transmission(x,cols);
  }return c*uRefractionGain;
 }
 float angle(vec3 a,vec3 b){return atan(length(cross(a,b)),dot(a,b));}
-vec3 reflectedBody(vec4 cols,int body){
+vec3 reflectedBody(Path cols,int body){
  vec3 c=vec3(0.);
  for(int i=0;i<48;i++){
   float x=(float(i)+.5)/48.;
-  vec4 ext=texture2D(uSpectral,vec2(x,.125));
   vec3 light=texture2D(uSpectral,vec2(x,.375)).rgb;
   float rho=texture2D(uBodyReflectance,vec2(x,(float(body)+.5)/12.)).r;
-  c+=light*rho*exp(-dot(ext,cols));
+  c+=light*rho*transmission(x,cols);
  }return c*uRefractionGain;
 }
 float coverage(float separation,float radius,float pixel){
@@ -141,18 +153,19 @@ float terrainShadow(vec3 p,vec3 light){
   t+=.005*pow(1.45,float(j));
  }return 1.;
 }
-vec4 foregroundColumn(vec3 ray,float distance){
- vec4 c=vec4(0.);
+Path foregroundColumn(vec3 ray,float distance){
+ vec4 c=vec4(0.);float pairs=0.;
  for(int j=0;j<24;j++){
   float a=distance*sq(float(j)/24.),b=distance*sq(float(j+1)/24.);
   vec3 p=rayPoint(ray,(a+b)*.5);
   // Rationalise the radial height correction to retain metre-scale offsets.
   float r=uRadius+p.y,xz2=dot(p.xz,p.xz);
   float h=max(0.,p.y+xz2/(sqrt(r*r+xz2)+r));
+  pairs+=(b-a)*2.*exp(-2.*h/uProfiles.x)/uProfiles.x;
   c+=(b-a)*vec4(exp(-h/uProfiles.x)/uProfiles.x,exp(-h/uProfiles.y)/uProfiles.y,
     uGaussianPeak.x*exp(-.5*sq((h-25.)/8.)),
     uGaussianPeak.y*exp(-.5*sq((h-uProfiles.z)/uProfiles.w)));
- }return c;
+ }return Path(c,pairs);
 }
 vec3 lightCap(vec3 centre,float radius,int i,int n){
  float pair=floor(float(i)*.5);
@@ -187,7 +200,7 @@ void main(){
  if(fisheyeMask(vUv)<.5){gl_FragColor=vec4(0.,0.,0.,1.);return;}
  vec3 ray=rayDirection(vUv),sky=texture2D(uSky,skyUV(ray)).rgb;
  vec3 geometric,offset;float visible=escapedRay(ray,geometric,offset);
- vec4 cols=column(ray);float pixel=sqrt(length(cross(dFdx(geometric),dFdy(geometric))));
+ Path cols=column(ray);float pixel=sqrt(length(cross(dFdx(geometric),dFdy(geometric))));
  float hit=terrainHit(ray),opacity=0.;
  vec3 light=sky;
  if(hit>=0.){
@@ -207,11 +220,11 @@ void main(){
   light=(uGroundDiffuse*diffuseFactor+direct)*textureFactor;
   // Numerical finite-path extinction on the local quadratic ray; homogeneous source-function
   // approximation for nearby terrain inscattering (documented separately).
-  vec4 localCols=foregroundColumn(ray,hit);
+  Path localCols=foregroundColumn(ray,hit);
   vec3 trans=vec3(0.),norm=vec3(0.),fraction=vec3(0.);
   for(int i=0;i<48;i++){float x=(float(i)+.5)/48.;vec3 e0=texture2D(uSpectral,vec2(x,.375)).rgb;
-   vec4 ext=texture2D(uSpectral,vec2(x,.125));float tr=exp(-dot(ext,localCols));
-   norm+=e0;trans+=e0*tr;fraction+=e0*(1.-tr)/max(1.-exp(-dot(ext,cols)),1e-9);}
+   float tr=transmission(x,localCols);
+   norm+=e0;trans+=e0*tr;fraction+=e0*(1.-tr)/max(1.-transmission(x,cols),1e-9);}
   trans=clamp(trans/max(norm,vec3(.000001)),0.,1.);
   light=light*trans+sky*clamp(fraction/max(norm,vec3(.000001)),0.,1.);opacity=1.;
  }else if(visible>.5){
@@ -256,6 +269,7 @@ export function createSkyMaterial(){
   uResolution:{value:new THREE.Vector2(1280,800)},uForward:{value:new THREE.Vector3(1,0,0)},uRight:{value:new THREE.Vector3(0,0,1)},uUp:{value:new THREE.Vector3(0,1,0)},uFov:{value:60*DEG},uYaw:{value:0},uFisheye:{value:false},
   uSky:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
   uColumns:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
+  uLineDepth:{value:new THREE.DataTexture(new Float32Array(BANDS*LINE_ROWS),BANDS,LINE_ROWS,THREE.RedFormat,THREE.FloatType)},
   uSpectral:{value:new THREE.DataTexture(new Float32Array(BANDS*4*4),BANDS,4,THREE.RGBAFormat,THREE.FloatType)},
   uBodyReflectance:{value:new THREE.DataTexture(new Float32Array(BANDS*12*4),BANDS,12,THREE.RGBAFormat,THREE.FloatType)},
   uRefractionForward:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
@@ -268,7 +282,7 @@ export function createSkyMaterial(){
   uRings:{value:false},uRingNormal:{value:new THREE.Vector3()},uRingOrigin:{value:new THREE.Vector3()},uBodyCount:{value:0},
   uBodies:{value:Array.from({length:12},()=>new THREE.Vector4())},uBodyShadow:{value:Array.from({length:12},()=>1)},
  };
- for(const tex of [uniforms.uSky.value,uniforms.uColumns.value,uniforms.uSpectral.value,uniforms.uRefractionForward.value,uniforms.uRefractionInverse.value]){tex.needsUpdate=true;tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;}
+ for(const tex of [uniforms.uSky.value,uniforms.uColumns.value,uniforms.uSpectral.value,uniforms.uLineDepth.value,uniforms.uRefractionForward.value,uniforms.uRefractionInverse.value]){tex.needsUpdate=true;tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;}
  uniforms.uBodyReflectance.value.needsUpdate=true;
  const material=new THREE.ShaderMaterial({uniforms,vertexShader:fullScreenVertex,fragmentShader:fragment,depthTest:false,depthWrite:false});
  return {uniforms,material};
@@ -290,9 +304,11 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  u.uGaussianPeak.value.set(densities(profiles,profiles.ozoneCentre)[2],densities(profiles,profiles.cloudCentre)[3]);
  const data=new Float32Array(BANDS*16);
  for(let i=0;i<BANDS;i++){
-  data.set(s.optics.extinction[i],i*4);
+  data.set(s.optics.extinction[i].subarray(0,4),i*4);
+  data[(3*BANDS+i)*4]=s.optics.extinction[i][4];
   for(let c=0;c<3;c++) {data[(BANDS+i)*4+c]=s.spectrum[i]*BAND_RGB[i][c]/Math.PI;data[(2*BANDS+i)*4+c]=s.discRadiance[i]*BAND_RGB[i][c];}
  }
+ u.uLineDepth.value.image.data=s.optics.lines.depth;u.uLineDepth.value.needsUpdate=true;
  u.uSpectral.value.image.data=data;u.uSpectral.value.needsUpdate=true;
  u.uRings.value=!!w.rings;u.uRingNormal.value.fromArray(a.ringNormal);u.uRingOrigin.value.fromArray(a.ringOrigin);
  u.uRingOrigin.value.y-=u.uHeight.value;
@@ -309,7 +325,7 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
 export function bindTransport(u:SkyUniforms,r:TransportResult){
  u.uSky.value.dispose();u.uColumns.value.dispose();
  u.uSky.value=new THREE.DataTexture(r.radiance,r.width,r.height,THREE.RGBAFormat,THREE.FloatType);
- u.uColumns.value=new THREE.DataTexture(r.columns,r.height,1,THREE.RGBAFormat,THREE.FloatType);
+ u.uColumns.value=new THREE.DataTexture(r.columns,r.height,2,THREE.RGBAFormat,THREE.FloatType);
  for(const tex of [u.uSky.value,u.uColumns.value]){tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;}
  u.uSkyWidth.value=r.width;u.uSkyHeight.value=r.height;
  u.uFullAzimuth.value=r.fullAzimuth;u.uGroundLightCount.value=Math.min(13,r.groundLights.length);

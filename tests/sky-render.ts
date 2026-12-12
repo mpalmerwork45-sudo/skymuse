@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {WORLDS,type WorldSpec} from '../src/science/worlds';
-import {computeSky,displayGain,type SkyOptions} from '../src/science/atmosphere';
+import {computeSky,displayGain,transmission,type SkyOptions} from '../src/science/atmosphere';
 import {computeTransport,type TransportResult} from '../src/science/transport';
 import {observe,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
@@ -125,6 +125,14 @@ try{
  setup(moon,{},false);point(90,45,2);render();const disc1=raw(160,100)[0];
  setup({...moon,distanceAU:2},{},false);point(90,45,2);render();const disc2=raw(160,100)[0];
  check('GPU resolved stellar radiance is independent of distance',Math.abs(disc1/disc2-1)<1e-5,{disc1,disc2});
+ for (const id of ['clear-ammonia','oxygen-remnant']) {
+  const w=world(id), {s}=setup(w,{sunElevDeg:89.99},false);
+  point(90,s.sunApparentElevDeg!,2);render();
+  const medium=observerRayLookup(w).sample(direction(90,89.99))!;
+  const tr=transmission(s.optics,medium.columns);
+  const expected=rgb(s.discRadiance.map((v,i)=>v*tr[i]*s.refraction.gain)), measured=raw(160,100).slice(0,3);
+  check(id+' disc transmission agrees with the CPU spectral model',expected.every((v,i)=>Math.abs(v-measured[i])<Math.max(...expected)*.002),{expected,measured});
+ }
  resize(256,256);
  function integratedDisc(distanceAU:number){const w={...moon,distanceAU};setup(w,{},false);point(90,45,10);render();const p=fullRaw();let sum=0;for(let y=0;y<256;y++)for(let x=0;x<256;x++){const u=(2*(x+.5)/256-1)*Math.tan(5*DEG),v=(2*(y+.5)/256-1)*Math.tan(5*DEG);const omega=(2*Math.tan(5*DEG)/256)**2/(1+u*u+v*v)**1.5;sum+=p[(y*256+x)*4]*omega;}return sum;}
  const energyA=integratedDisc(20),energyB=integratedDisc(40);check('Unresolved stellar disc conserves inverse-square angular flux',Math.abs(energyA/energyB/4-1)<.08,{energyA,energyB});
@@ -152,7 +160,7 @@ try{
  // An explicitly transparent reference medium isolates refraction geometry and
  // radiometry from Earth's very strong, wavelength-dependent horizon extinction.
  resize(512,512);
- const reference=setup(world('earth'),{sunElevDeg:0,refractionOn:true},false);
+ const reference=setup(world('earth'),{sunElevDeg:0,refractionOn:true,absorptionOn:false},false);
  reference.s.optics.extinction.forEach(c=>c.fill(0));reference.t.radiance.fill(0);
  reference.t.groundDirectRGB.fill(0);reference.t.groundDiffuseRGB.fill(0);
  updateSkyUniforms(sky.uniforms,world('earth'),reference.s,reference.a);bindTransport(sky.uniforms,reference.t);

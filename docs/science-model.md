@@ -8,7 +8,7 @@ This revision replaces the three-channel sky approximation with spectral transpo
 |---|---|---|
 | 1. Stellar disc dimmed twice with distance | `Lλ = Eλ / (π sin² α)`; angular coverage evaluated separately; small discs use a flux-normalized pixel PSF | GPU resolved radiance identical at 1 and 2 AU; integrated unresolved flux changes by 4 at 20 versus 40 AU |
 | 2. RGB wavelength proxies, temperature-independent lux, extreme exposure clamp | 48 bands, CIE XYZ integration, ASTM solar, PHOENIX stellar atmosphere and normalized Planck spectra; physical cd/m² and lux through the renderer; temporal display adaptation and one output transform | Independent photopic efficacy references; fixed exposure remains fixed. Adapted display is explicitly approximate |
-| 3. Arbitrary molecular absorption | Ozone cross sections × Dobson-unit column; temperature-dependent methane data × hydrostatic molecule column | 300 DU ozone reference and methane pressure scaling/band tests |
+| 3. Arbitrary molecular absorption | Ozone and methane data, pressure and temperature dependent oxygen, ammonia and water bands, separate oxygen-pair absorption | 300 DU ozone reference and methane pressure scaling/band tests |
 | 4. Inconsistent slant paths and inert scale height | Common refracted spherical geometry, separate normalized gas/haze/ozone/cloud profiles, planetary shadow, ray integration | Vertical-column and vacuum Chapman references, independent Cartesian ray tracing, refracted disc shape and flux checks. Refraction is achromatic and uses prescribed profiles |
 | 5. Artificial multiple-scattering and cloud glow | Hemispheric two-stream adding solver; source-function reconstruction; explicit cloud optical depth, single-scattering albedo, asymmetry and height | Layer energy conservation, multiple-reflection closure, thin-limit scattering tests. This remains an angular approximation |
 | 6. Point-source cutoff for giant stellar discs | Antipodally paired solid-angle disc quadrature for illumination and scattering | A half-risen ordinary star illuminates the ground; the upper part of WASP-12 remains luminous below centre sunset |
@@ -30,7 +30,9 @@ Rayleigh scattering uses the hydrostatic number column `N = p NA/(g M)` and sums
 
 H₂ uses the Dalgarno–Williams expansion. H₂O uses Ciddor's vapour index. SO₂ uses the D-line index at every wavelength. For those three species the angular model assumes zero depolarization. The refractive bending calculation uses its own reference wavelength.
 
-Ozone uses 1 DU = 2.687×10²⁰ molecules/m². Methane uses the Karkoschka–Tomasko 100/198/296 K table; its logarithmic temperature interpolation is clamped to that measured interval. Outside that interval, coefficients are a proxy, not a validated hot-gas model. The 10 nm mean coefficients cannot resolve saturated narrow lines. Other molecular absorption, collision-induced absorption, and non-LTE processes are omitted.
+Ozone uses 1 DU = 2.687×10²⁰ molecules/m². Methane uses the Karkoschka–Tomasko 100/198/296 K table; its logarithmic temperature interpolation is clamped to that measured interval. Outside that interval, coefficients are a proxy, not a validated hot-gas model. These methane and ozone band averages cannot resolve saturated narrow lines.
+
+Oxygen, water vapour and ammonia instead use band transmission as a function of molecule column, temperature and pressure. Saturation depends on the cumulative slant path. Oxygen pairs also absorb with a separate density-squared profile. The line data come from HITRAN and ExoMolOP. The assumed mean pressure, isothermal column and proxy broadening gases limit the accuracy for dense, hot and exotic mixtures. See [molecular absorption validation and data sources](sky-realism-audit/README.md#molecular-scattering-and-absorption).
 
 ## Atmospheric transport
 

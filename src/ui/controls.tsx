@@ -145,7 +145,7 @@ export function DisplayPanel(p:{adaptColours:boolean;onAdaptColours:(value:boole
   <Toggle label="Haze / dust" checked={p.dustOn} onChange={p.onDust}/>
   <Slider label="Aerosol column" value={p.aerosol} min={0} max={4} step={.05} unit="×" onChange={p.onAerosol}/>
   <Toggle label="Prescribed cloud layer" checked={p.cloudsOn} onChange={p.onClouds}/>
-  <Toggle label="Methane / ozone absorption" checked={p.absorption} onChange={p.onAbsorption}/>
+  <Toggle label="Molecular absorption" checked={p.absorption} onChange={p.onAbsorption}/>
   <Toggle label="Atmospheric refraction" checked={p.refraction} onChange={p.onRefraction}/>
   <Toggle label="180° equidistant fisheye" checked={p.fisheye} onChange={p.onFisheye}/>
   <Toggle label="Illustrative terrain" checked={p.terrain} onChange={p.onTerrain}/>

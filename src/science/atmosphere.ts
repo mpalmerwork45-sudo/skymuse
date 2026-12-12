@@ -1,6 +1,7 @@
 /** Spectral optical depths and physical stellar boundary conditions. */
 import type { WorldSpec } from './worlds';
 import { rayleighMixture } from './rayleigh';
+import { makeLineAbsorption, lineDepth, type LineAbsorption } from './absorption';
 import { METHANE } from './data/methane';
 import { AU_KM, SUN_KM, NM, OZONE, BANDS, stellarSpectrum, stellarLuminosity, rgb, xyz, type Vec3 } from './spectrum';
 import { observerRayLookup, direction, stellarDisc, DEG, type Column, type RefractionView } from './geometry';
@@ -16,7 +17,8 @@ export interface SkyOptions {
   illuminants?:IncidentLight[];
 }
 export interface Optics {
-  /** Extinction by gas (Rayleigh + methane), haze, ozone, cloud. */
+  lines: LineAbsorption;
+  /** Extinction by gas (Rayleigh + methane), haze, ozone, cloud and O₂ pairs. */
   extinction: Float64Array[];
   rayleigh: Float64Array; aerosol: Float64Array; cloud: Float64Array;
   aerosolG: Float64Array;
@@ -54,6 +56,7 @@ export function molecularColumn(w:Pick<WorldSpec, 'pressureBar' | 'gravityMs2' |
 }
 export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
   const {rayleigh, isotropic: rayleighIsotropic} = rayleighMixture(w.gases, molecularColumn(w));
+  const lines = makeLineAbsorption(w, o.absorptionOn ? molecularColumn(w) : 0);
   const mixTotal=Object.values(w.gases).reduce((a,b)=>a+(b??0),0);
   const ch4Column=molecularColumn(w)*(w.gases.ch4??0)/Math.max(mixTotal,1e-20);
   // Do not extrapolate the cold-gas fit outside its measured temperature range.
@@ -63,15 +66,18 @@ export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
     const sigma=m[0]>0 ? Math.exp(.5*z*(z-1)*Math.log(m[0])+(1-z*z)*Math.log(m[1])+.5*z*(z+1)*Math.log(m[2])):0;
     return Float64Array.of(rayleigh[i]+(o.absorptionOn?ch4Column*sigma:0),
       w.aerosol.density*o.aerosolScale*(550/nm)**w.aerosol.angstrom,
-      o.absorptionOn?w.ozoneDU*2.687e20*OZONE[i]:0,w.clouds.opticalDepth);
+      o.absorptionOn?w.ozoneDU*2.687e20*OZONE[i]:0,w.clouds.opticalDepth,lines.pairs[i]);
   });
-  return {extinction,rayleigh,rayleighIsotropic,
+  return {extinction,lines,rayleigh,rayleighIsotropic,
     aerosol:Float64Array.from(NM,(nm,i)=>extinction[i][1]*Math.max(0,Math.min(1,w.aerosol.albedo*wavelengthValue(w.aerosol.tint,nm)))),
     cloud:Float64Array.from(NM,()=>w.clouds.opticalDepth*w.clouds.singleScatteringAlbedo),
     aerosolG:Float64Array.from(NM,nm=>w.aerosol.gRGB?wavelengthValue(w.aerosol.gRGB,nm):w.aerosol.g)};
 }
-export function opticalDepth(optics:Optics,i:number,c:Column):number {
-  const t=optics.extinction[i];return t[0]*c[0]+t[1]*c[1]+t[2]*c[2]+t[3]*c[3];
+export function opticalDepth(optics:Optics,i:number,c:Column,gasBefore=0):number {
+  const t=optics.extinction[i];
+  const linear=t[0]*c[0]+t[1]*c[1]+t[2]*c[2]+t[3]*c[3]+t[4]*c[4];
+  if(!optics.lines.active[i])return linear;
+  return linear + (lineDepth(optics.lines,i,gasBefore+c[0])-lineDepth(optics.lines,i,gasBefore));
 }
 export function transmission(optics:Optics,c:Column|null):Float64Array {
   return Float64Array.from(NM,(_,i)=>c?Math.exp(-opticalDepth(optics,i,c)):0);
@@ -96,8 +102,8 @@ export function computeSky(w:WorldSpec,o:SkyOptions):SkyState {
   const normal=transmission(optics,centre?.columns??null).map((t,i)=>t*spectrum[i]*(centre?.focusing??0));
   const select=(f:(i:number)=>number):ChannelSet=>({r:f(32),g:f(19),b:f(8)});
   const tauR=select(i=>optics.rayleigh[i]),tauM=select(i=>optics.extinction[i][1]);
-  const tauA=select(i=>optics.extinction[i][0]-optics.rayleigh[i]+optics.extinction[i][2]);
-  const tauT=select(i=>optics.extinction[i].reduce((a,b)=>a+b,0));
+  const tauA=select(i=>optics.extinction[i][0]-optics.rayleigh[i]+optics.extinction[i][2]+optics.extinction[i][4]+lineDepth(optics.lines,i,1));
+  const tauT=select(i=>opticalDepth(optics,i,[1,1,1,1,1]));
   const fluxWm2=1361*stellarLuminosity(w.star)/w.distanceAU**2,directLux=xyz(directSpectrum)[1];
   return {...o,optics,spectrum,discRadiance,directSpectrum,tauR,tauM,tauA,tauT,
     columnFactor:optics.rayleigh[AT_550]/standardAir,fluxWm2,fluxRel:fluxWm2/1361,starAngularDeg:2*radius/DEG,

@@ -63,7 +63,8 @@ test('gas cross sections and depolarization agree with laboratory references',()
  assert.equal(m.molecularScattering('ar',550).isotropic,0);
 });
 test('300 DU ozone has measured Chappuis ordering and magnitude',()=>{
- const s=sky(earth);close(s.tauA.r,.009745752,1e-7);close(s.tauA.g,.0282135,1e-6);
+ const s=sky(earth),control=sky({...earth,ozoneDU:0});
+ close(s.tauA.r-control.tauA.r,.009745752,1e-7);close(s.tauA.g-control.tauA.g,.0282135,1e-6);
  assert.ok(s.tauA.g>s.tauA.r&&s.tauA.b<s.tauA.r);
  close(sky(earth,{absorptionOn:false}).tauA.g,0);
 });

@@ -28,7 +28,10 @@ export interface AtmosGeometry {
   refractiveQ0: number;
   samplingHeights: number[];
 }
-export type Column = [number,number,number,number];
+/** Normalized columns of gas, aerosol, ozone, cloud and gas pairs.
+ * Pair density follows the square of the gas density. */
+export type Column = [number,number,number,number,number];
+export const COLUMN_COUNT = 5;
 export function atmosphereGeometry(w: WorldSpec, refractionOn = true): AtmosGeometry {
   const gasH=Math.max(.1,w.scaleHeightKm), aerosolH=w.aerosolHeightKm;
   const refractiveQ0=refractionOn?gasLorentzFactor(w):0;
@@ -65,22 +68,24 @@ function gaussian(h: number,centre: number,sigma: number): number {
 }
 /** Density profiles normalised to unit vertical column; units km⁻¹. */
 export function densities(g: AtmosGeometry,h: number): Column {
-  if (h<-.001 || h>g.top) return [0,0,0,0]; h=Math.max(0,h);
+  if (h<-.001 || h>g.top) return [0,0,0,0,0]; h=Math.max(0,h);
   return [Math.exp(-h/g.gasH)/g.gasH,Math.exp(-h/g.aerosolH)/g.aerosolH,
-    gaussian(h,g.ozoneCentre,g.ozoneSigma),gaussian(h,g.cloudCentre,g.cloudSigma)];
+    gaussian(h,g.ozoneCentre,g.ozoneSigma),gaussian(h,g.cloudCentre,g.cloudSigma),
+    2*Math.exp(-2*h/g.gasH)/g.gasH];
 }
 export function verticalColumn(g: AtmosGeometry,low: number,high: number): Column {
   const gaussianIntegral=(c:number,s:number)=>(erf((high-c)/s/Math.SQRT2)-erf((low-c)/s/Math.SQRT2))/(1+erf(c/s/Math.SQRT2));
   return [Math.exp(-low/g.gasH)-Math.exp(-high/g.gasH),Math.exp(-low/g.aerosolH)-Math.exp(-high/g.aerosolH),
-    gaussianIntegral(g.ozoneCentre,g.ozoneSigma),gaussianIntegral(g.cloudCentre,g.cloudSigma)];
+    gaussianIntegral(g.ozoneCentre,g.ozoneSigma),gaussianIntegral(g.cloudCentre,g.cloudSigma),
+    Math.exp(-2*low/g.gasH)-Math.exp(-2*high/g.gasH)];
 }
 export interface Segment { p: Vec3; direction: Vec3; density: Column; ds: number; h: number; }
 export function raySegments(g: AtmosGeometry,p: Vec3,d: Vec3,count=64): {segments: Segment[]; ground: boolean; distance: number} {
   if(g.refractiveQ0>0) {
     const ray=traceRefractedRay(g,p,d,count);
     const segments=ray.nodes.map(node=>{
-      const column:Column=[0,0,0,0];
-      for(const sample of node.samples){const rho=densities(g,sample.height);for(let k=0;k<4;k++)column[k]+=rho[k]*sample.ds;}
+      const column:Column=[0,0,0,0,0];
+      for(const sample of node.samples){const rho=densities(g,sample.height);for(let k=0;k<COLUMN_COUNT;k++)column[k]+=rho[k]*sample.ds;}
       return {p:node.p,direction:node.direction,h:node.h,ds:node.ds,density:column.map(c=>c/Math.max(node.ds,1e-30)) as Column};
     });
     return {segments,ground:ray.ground,distance:ray.distance};
@@ -118,8 +123,8 @@ export function raySegments(g: AtmosGeometry,p: Vec3,d: Vec3,count=64): {segment
 export function pathColumns(g: AtmosGeometry,p: Vec3,d: Vec3,count=96): Column | null {
   const ray=raySegments(g,p,d,count);
   if(ray.ground) return null;
-  const c: Column=[0,0,0,0];
-  for(const s of ray.segments) for(let k=0;k<4;k++) c[k]+=s.density[k]*s.ds;
+  const c: Column=[0,0,0,0,0];
+  for(const s of ray.segments) for(let k=0;k<COLUMN_COUNT;k++) c[k]+=s.density[k]*s.ds;
   return c;
 }
 
@@ -159,11 +164,11 @@ function sourceRecords(g:AtmosGeometry,height:number,size=384,count=48):SourceRe
   for(let j=0;j<size;j++) {
     const elevation=low+1e-7+(Math.PI/2-low-1e-7)*(j/(size-1))**2;
     const d:Vec3=[Math.cos(elevation),Math.sin(elevation),0];
-    let geometricElevation=elevation,ground=false,columns:Column=[0,0,0,0];
+    let geometricElevation=elevation,ground=false,columns:Column=[0,0,0,0,0];
     if(g.refractiveQ0>0){
       const path=traceRefractedRay(g,p,d,count);ground=path.ground;geometricElevation=path.geometricElevation;
       for(const node of path.nodes)for(const sample of node.samples){
-        const rho=densities(g,sample.height);for(let k=0;k<4;k++)columns[k]+=rho[k]*sample.ds;
+        const rho=densities(g,sample.height);for(let k=0;k<COLUMN_COUNT;k++)columns[k]+=rho[k]*sample.ds;
       }
     }else{
       const c=pathColumns(g,p,d,count);ground=c===null;if(c)columns=c;
@@ -200,7 +205,7 @@ export class ObserverRayLookup {
     this.records=sourceRecords(g,height,size,64);
     const minElevation=-Math.acos(g.radius/p[1]);
     const inverseMinElevation=Math.asin(this.records[0].geometricMu);
-    const forward=new Float32Array(size*4),inverse=new Float32Array(size*4),inverseColumns=new Float32Array(size*4);
+    const forward=new Float32Array(size*4),inverse=new Float32Array(size*4),inverseColumns=new Float32Array(size*COLUMN_COUNT);
     for(let j=0;j<size;j++){
       const elevation=minElevation+(Math.PI/2-minElevation)*(j/(size-1))**2;
       const d:Vec3=[Math.cos(elevation),Math.sin(elevation),0];
@@ -211,7 +216,7 @@ export class ObserverRayLookup {
         forward.set([ray.geometricElevation,closest[0],closest[1],valid?1:0],j*4);
       }else forward.set([elevation,0,0,1],j*4);
       const mu=Math.sin(inverseMinElevation+(Math.PI/2-inverseMinElevation)*(j/(size-1))**2),sample=sampleRecord(this.records,mu,gain);
-      if(sample){inverse.set([Math.asin(Math.max(-1,Math.min(1,sample.apparentMu))),sample.focusing,1,0],j*4);inverseColumns.set(sample.columns,j*4);}
+      if(sample){inverse.set([Math.asin(Math.max(-1,Math.min(1,sample.apparentMu))),sample.focusing,1,0],j*4);inverseColumns.set(sample.columns,j*COLUMN_COUNT);}
     }
     this.view={size,minElevation,inverseMinElevation,forward,inverse,inverseColumns,gain,gradient:refractiveGradient(g,height)};
   }
@@ -235,7 +240,7 @@ export function refractSource(view:RefractionView,geometric:Vec3):SourcePath|nul
   const a=i*4,b=(i+1)*4;
   if(view.inverse[a+2]<.5||view.inverse[b+2]<.5)return null;
   const e=view.inverse[a]*(1-f)+view.inverse[b]*f;
-  const columns=[0,1,2,3].map(k=>view.inverseColumns[a+k]*(1-f)+view.inverseColumns[b+k]*f) as Column;
+  const columns=[0,1,2,3,4].map(k=>view.inverseColumns[i*COLUMN_COUNT+k]*(1-f)+view.inverseColumns[(i+1)*COLUMN_COUNT+k]*f) as Column;
   return {columns,direction:localDirection([0,1,0],geometric,mu,Math.sin(e)),focusing:view.inverse[a+1]*(1-f)+view.inverse[b+1]*f};
 }
 
@@ -248,7 +253,7 @@ export class ColumnLookup {
   constructor(readonly g:AtmosGeometry,heightSamples=48,readonly angles=192){
     this.altitudes=heightGrid(g,.001,heightSamples);
     const heights=this.altitudes.length;
-    this.data=new Float32Array(heights*angles*4);this.light=new Float32Array(heights*angles*2);this.horizon=new Float64Array(heights);
+    this.data=new Float32Array(heights*angles*COLUMN_COUNT);this.light=new Float32Array(heights*angles*2);this.horizon=new Float64Array(heights);
     for(let y=0;y<heights;y++){
       const h=this.altitudes[y];
       const records=g.refractiveQ0>0?sourceRecords(g,h,384,48):null,gain=refractiveIndex(g,h)**2;
@@ -257,8 +262,8 @@ export class ColumnLookup {
         const mu=sourceMu(x,angles),dir:Vec3=[Math.sqrt(Math.max(0,1-mu*mu)),mu,0];
         const sample=records?sampleRecord(records,mu,gain):null;
         const cols=records?sample?.columns??null:pathColumns(g,[0,g.radius+h,0],dir,64);
-        const offset=(y*angles+x)*4;
-        for(let k=0;k<4;k++)this.data[offset+k]=cols?cols[k]:1e6;
+        const offset=(y*angles+x)*COLUMN_COUNT;
+        for(let k=0;k<COLUMN_COUNT;k++)this.data[offset+k]=cols?cols[k]:1e6;
         this.light[(y*angles+x)*2]=sample?.apparentMu??mu;
         this.light[(y*angles+x)*2+1]=sample?.focusing??1;
       }
@@ -273,11 +278,11 @@ export class ColumnLookup {
     const horizon=straight ? -Math.sqrt(Math.max(0,1-(this.g.radius/r)**2))
                            : this.horizon[y]*(1-v)+this.horizon[y+1]*v;
     if(mu<horizon)return null;
-    const columns:Column=[0,0,0,0];let weight=0,apparentMu=0,focusing=0;
+    const columns:Column=[0,0,0,0,0];let weight=0,apparentMu=0,focusing=0;
     for(let j=0;j<2;j++)for(let i=0;i<2;i++){
-      const at=(y+j)*this.angles+x+i,off=at*4,w=(i?u:1-u)*(j?v:1-v);
+      const at=(y+j)*this.angles+x+i,off=at*COLUMN_COUNT,w=(i?u:1-u)*(j?v:1-v);
       if(this.data[off]>=1e5)continue;
-      for(let k=0;k<4;k++)columns[k]+=this.data[off+k]*w;
+      for(let k=0;k<COLUMN_COUNT;k++)columns[k]+=this.data[off+k]*w;
       apparentMu+=this.light[at*2]*w;focusing+=this.light[at*2+1]*w;weight+=w;
     }
     if(weight<1e-8){
