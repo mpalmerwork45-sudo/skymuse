@@ -4,7 +4,7 @@ Explore 34 planetary, lunar, exoplanet and fictional skies using spectral atmosp
 
 The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, 16-stream multiple scattering, finite stellar discs, reflected companion illumination, [molecular absorption](docs/sky-realism-audit/README.md) including oxygen pairs, ozone, methane, water and ammonia, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” uses the [CIE rod and cone responses](docs/sky-realism-audit/README.md#dark-adapted-vision) for brightness. The experience of viewing on an SDR screen remains approximate.
 
-For a side-by-side comparison of the same atmosphere under five stellar spectra, see the [stellar sky audit and rendered comparisons](docs/stellar-sky-audit/README.md). Read the [model specification, audit changes, sources and remaining limitations](docs/science-model.md). The [original audit](docs/science-authenticity-audit.md) and its evidence describe the pre-fix implementation.
+For a side-by-side comparison of the same atmosphere under five stellar spectra, see the [daylight and sunset comparisons](docs/sky-realism-audit/README.md#why-stars-can-look-similar). Read the [model specification, audit changes, sources and remaining limitations](docs/science-model.md). The [original audit](docs/science-authenticity-audit.md) and its evidence describe the pre-fix implementation.
 
 ## Run
 
@@ -41,7 +41,7 @@ To see the colour differences in the simulator, set **Stellar elevation** to 45�
 
 ## Possible worlds
 
-The **Possible worlds** group includes a dry super-Earth, a warm sub-Neptune, an organic haze world, a snowball, a steam world, an oxygen remnant and a clear ammonia world. **Display → Evidence and model limits** gives each scenario's assumptions and scientific motivation. The super-Earth and sub-Neptune size classes are common in Kepler surveys. The frequency of these specific atmospheric states is unknown.
+The [seven possible worlds beside Earth and Venus](docs/sky-realism-audit/possible-worlds.png) show the view at a stellar elevation of 12°. The **Possible worlds** group includes a dry super-Earth, a warm sub-Neptune, an organic haze world, a snowball, a steam world, an oxygen remnant and a clear ammonia world. **Display → Evidence and model limits** gives each scenario's assumptions and scientific motivation. The super-Earth and sub-Neptune size classes are common in Kepler surveys. The frequency of these specific atmospheric states is unknown.
 
 **Clear ammonia world** orbits a representative M3 dwarf at 0.186 AU. The preset assumes recent volatile release, little liquid water and low UV activity. At 255 K the surface NH₃ partial pressure of 0.192 bar is well below saturation. A faint high cloud layer is prescribed. **Customise** shows a local saturation check when you vary the ammonia mixture. [Scenario details](docs/science-model.md#possible-worlds)
 

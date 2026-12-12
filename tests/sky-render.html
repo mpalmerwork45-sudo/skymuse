@@ -12,9 +12,23 @@ figure { margin: 0; } img { width: 100%; } figcaption { padding: 8px 0; }
 .comparison table { width: 100%; table-layout: fixed; border-spacing: 5px; font-size: 13px; }
 .comparison td:first-child { width: 115px; }
 .comparison tr:first-child { text-align: center; font-weight: bold; }
+#worlds { max-width: 1120px; padding: 22px; background: #10151c; }
+#worlds h2 { font: 600 24px/1.15 system-ui; margin: 0; }
+#worlds p { color: #bdcad3; margin: 6px 0 18px; font-size: 14px; }
+#worlds .tiles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px 12px; }
+#worlds img { display: block; border-radius: 5px; }
+#worlds figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px; padding: 8px 0 0; }
+#worlds span { color: #bdcad3; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 920px) { #worlds .tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 620px) { #worlds .tiles { grid-template-columns: 1fr; } }
 </style>
 <h1>Physical rendering regression checks</h1>
 <p>Production shaders, floating-point radiance measurements, projection and atmospheric compositing checks. Images are model outputs, not observational validation.</p>
+<section id="worlds" hidden>
+  <h2>Seven possible worlds alongside Earth and Venus</h2>
+  <p>Each star is 12° above the horizon. The eye adapts to each scene. The labels give star type and horizontal illuminance.</p>
+  <div class="tiles"></div>
+</section>
 <section id="comparison" class="comparison"><h2>Daylight on Earth across the main sequence</h2><p>Each star delivers 80% of Earth's bolometric irradiance at a geometric elevation of 45°. The camera faces 90° from its azimuth and 20° above the horizon. All tiles use the same clear atmosphere and surface.</p></section>
 <section id="comparison-low" class="comparison"><h2>Low stars over the same Earth horizon</h2><p>The star is 2° above the geometric horizon. The camera faces it from 8° elevation, as in the opening scene. Each star delivers 80% of Earth's bolometric irradiance.</p></section>
 <pre id="results">Running…</pre>

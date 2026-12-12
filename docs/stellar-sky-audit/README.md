@@ -1,6 +1,6 @@
 # How the host star changes an Earth sky
 
-> This report records the earlier stellar audit. See the [updated measured skies](measured-zenith.md) and [current transport and absorption benchmarks](../sky-realism-audit/README.md) for subsequent results.
+> This report records the earlier stellar audit. See the [current rendered comparisons](../sky-realism-audit/README.md#why-stars-can-look-similar), [updated measured skies](measured-zenith.md) and [current transport and absorption benchmarks](../sky-realism-audit/README.md) for subsequent results.
 
 The opening view makes different hosts look surprisingly alike. It faces the star at a geometric elevation of 2°, where the long atmospheric path removes much of the blue from the direct beam. The display then adapts to the brightness and colour of each scene and compresses bright highlights into the screen's range. There was also a physical bias. The previous stellar blackbodies supplied too much visible light for the M3V comparison and too little for the A5V comparison.
 

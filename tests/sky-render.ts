@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {WORLDS,type WorldSpec} from '../src/science/worlds';
 import {computeSky,displayGain,transmission,type SkyOptions} from '../src/science/atmosphere';
-import {computeTransport,type TransportResult} from '../src/science/transport';
+import {computeTransport,STANDARD,type TransportResult} from '../src/science/transport';
 import {loadPioneer} from '../src/science/nightSky';
 import {observe,nightFrame,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
@@ -19,7 +19,8 @@ const check=(name:string,passed:boolean,detail?:unknown)=>checks.push({name,pass
 const world=(id:string)=>WORLDS.find(w=>w.id===id)!;
 const options:SkyOptions={sunElevDeg:45,sunAzDeg:90,aerosolScale:1,absorptionOn:true,eyeAdapted:true,exposure:1};
 const observation={date:'2026-10-30T06:00:00Z',latitude:20,longitude:0,mode:'manual' as const};
-const quality={width:24,height:20,steps:48,layers:128,discSamples:32};
+const examples=new URLSearchParams(location.search).has('gallery');
+const quality=examples?STANDARD:{width:24,height:20,steps:48,layers:128,discSamples:32};
 const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});renderer.setSize(320,200);renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
 renderer.debug.onShaderError=(gl,p,v,f)=>errors.push([gl.getProgramInfoLog(p),gl.getShaderInfoLog(v),gl.getShaderInfoLog(f)].join('\n'));
 const sky=createSkyMaterial(),display=createDisplay(sky.uniforms),stars=createStars(),geometry=new THREE.PlaneGeometry(2,2),camera=new THREE.Camera();
@@ -86,6 +87,7 @@ function compareIlluminants(section:string,starElevation:number,yaw:number,pitch
   const automaticGain=display.uniforms.uGain.value;
   const pixels:Record<string,number[]>={};
   for(const mode of ['fixed','reference','adapted']){
+   display.setGlare(mode==='adapted'?stellarGlare(w,s,false):null);
    display.uniforms.uGain.value=mode==='fixed'?displayGain(0,false):automaticGain;
    display.uniforms.uAdaptation.value=mode==='adapted'?.75:0;
    renderer.setRenderTarget(null);renderer.render(post,camera);
@@ -99,7 +101,33 @@ function compareIlluminants(section:string,starElevation:number,yaw:number,pitch
   measurements.every(x=>Math.abs(x.fluxWm2-1088.8)<.01&&x.spectrum===(x.type==='G2V'?'solar':'phoenix'))&&
   hot.blueRed>cool.blueRed*1.5&&hot.pixels.fixed[2]>cool.pixels.fixed[2],measurements);
 }
+async function compareWorlds(){
+ const panel=document.querySelector<HTMLElement>('#worlds')!;
+ panel.hidden=false;
+ stars.points.visible=false;
+ resize(660,360);
+ for(const id of ['earth','dry-super-earth','snowball','hazy-archean','venus','steam-world','warm-sub-neptune','oxygen-remnant','clear-ammonia']){
+  const w=world(id);
+  const {s,t}=setup(w,{sunElevDeg:12},false);
+  sky.uniforms.uTerrain.value=!w.horizonDiffuse;
+  display.setGlare(stellarGlare(w,s,true));
+  point(115,16);render();
+  const fig=document.createElement('figure'),img=document.createElement('img'),c=document.createElement('figcaption');
+  const title=document.createElement('strong'),units=document.createElement('span');
+  title.textContent=w.name;
+  units.textContent=w.star.type+' · '+Math.round(t.lux).toLocaleString('en-US')+' lx';
+  img.src=renderer.domElement.toDataURL();img.alt=w.name+' from the reference surface';
+  c.append(title,units);fig.append(img,c);panel.querySelector('.tiles')!.append(fig);
+  const pixel=displayPixel();
+  check(w.name+' has finite daylight',Number.isFinite(t.lux)&&t.lux>0&&pixel.some(v=>v>0),{pixel,lux:t.lux});
+  await img.decode();
+ }
+ display.setGlare(null);
+}
 try{
+ if(examples){
+  await compareWorlds();
+ }else{
  const moon=world('moon');
  // Exercise the actual additive star pass. The earlier CPU-only test could
  // pass even when blending erased every stellar fragment from the framebuffer.
@@ -313,6 +341,7 @@ try{
    {darkCentre,halo,brightRim,diffuseLux:eResult.diffuseLux});
  gallery('Dallas · 8 April 2024 · totality and solar corona');
  checkDisplayGamut();
+ }
  resize(280,180);compareIlluminants('comparison',45,180,20,65);compareIlluminants('comparison-low',2,90,8,60);
  check('Shaders compile and link',errors.length===0,errors);check('No WebGL errors',renderer.getContext().getError()===0);
 }catch(e){errors.push(String(e));check('Harness completed',false,String(e));}

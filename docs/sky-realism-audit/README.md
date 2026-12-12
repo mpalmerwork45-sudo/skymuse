@@ -1,5 +1,33 @@
 # Sky realism audit
 
+## Why stars can look similar
+
+![Matched Earth skies in daylight](stars-daylight.png)
+
+At the same bolometric irradiance, different stars supply very different amounts of visible light. The first row holds exposure and white balance fixed. The second adapts exposure. The third also adapts white balance 75% in cone space and includes the estimate of stellar glare. Each column changes only the host and orbit. The solar reference is moved to 1.118 AU for this test. All five Earth atmospheres receive 1088.8 W/m².
+
+| Host | Horizontal illuminance | Blue/red radiance ratio | Centre sRGB at fixed exposure | Centre sRGB adapted |
+| --- | ---: | ---: | --- | --- |
+| M3V | 14,864 lx | 0.736 | 49, 46, 42 | 88, 103, 130 |
+| K5V | 41,378 lx | 1.114 | 79, 76, 83 | 87, 103, 133 |
+| G2V | 66,788 lx | 2.649 | 80, 98, 127 | 82, 105, 139 |
+| F5V | 71,171 lx | 3.352 | 79, 101, 140 | 81, 105, 142 |
+| A5V | 72,953 lx | 5.122 | 73, 102, 158 | 80, 106, 146 |
+
+The ratio uses linear sRGB radiance before the display transform at 20° elevation and 90° in azimuth from a 45°-high star. Both hot and cool stars can yield blue skies after chromatic adaptation, even when the underlying spectra differ greatly. The adaptation strength is an assumption about an observer. It cannot establish what someone living under another star would perceive.
+
+![Five low stars with the same Earth atmosphere](stars-sunset.png)
+
+At 2° stellar elevation, atmospheric extinction and display adaptation narrow the visible differences still further. In the last row the M3V and A5V centre pixels are (255, 209, 167) and (255, 205, 152). The hosts still produce 390 and 1,968 lux respectively. Fixing exposure is useful for a physical comparison.
+
+## Possible worlds
+
+![Seven atmospheric scenarios beside Earth and Venus](possible-worlds.png)
+
+The camera is 25° around from the star in azimuth, at 16° elevation with a 60° vertical field. It uses the adapted display and illustrative terrain, except at the sub-Neptune's cloud deck. Each world has its own prescribed orbit, aerosols, gases and cloud opacity. Differences combine all those inputs. The seven [hypothetical atmospheres](../science-model.md#possible-worlds) demonstrate the range of the model. Only Earth and Venus have measured atmospheric profiles here.
+
+With the dev server running, open `/tests/sky-render.html?gallery` to reproduce these comparisons. The page uses standard transport quality, no companions or star catalogue, and the production WebGL shaders. The ordinary `/tests/sky-render.html` page runs the wider regression suite on a smaller angular grid.
+
 ## Molecular scattering and absorption
 
 Rayleigh optical depths now come from the molecular column of each species. In standard dry air the vertical optical depths at 440, 550 and 680 nm are 0.2418, 0.09683 and 0.04088. Tests compare these against an independent dry-air fit and compare the individual 532.2 nm cross sections of nitrogen, argon and carbon dioxide with laboratory references. The phase function includes molecular depolarization. See the [equations and references](../science-model.md).
