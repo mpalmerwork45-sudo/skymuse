@@ -31,7 +31,7 @@ The reference is direct plus circumsolar light. The simulation reports the direc
 
 Within each band the calculation averages transmission over wavelength before converting to optical depth with `−ln(⟨T⟩)`. That matters when some lines are saturated and the adjacent wavelengths still transmit freely. Each gas has 21 tabulated columns from 10²³ to 10³³ molecules/m². At runtime the code interpolates log effective cross sections in log pressure, temperature and log column. It uses half the surface pressure, the mass-weighted mean for a hydrostatic column, and the prescribed temperature. Values outside the grid use the nearest temperature, pressure or effective cross section. Gases with unresolved lines are assumed to overlap statistically independently. The atmosphere is vertically well mixed.
 
-An observer ray uses the difference in cumulative optical depth between segment boundaries. Direct illumination at a single scatter also includes the camera-side path when evaluating line saturation. The hemispheric approximation uses a vertical overlying column for diffuse layer opacities. This cannot track the full spectral correlations of successive scatterings. The browser, catalogue stars and numerical solver use the same slant-column table. The oxygen-pair contribution is independent. Its vertical number integral is `N(O₂)²/(2H)`, and the local profile falls off with scale height `H/2`. Mean oxygen-pair cross sections in a band remain approximate in the strongest optically thick features.
+An observer ray uses the difference in cumulative optical depth between segment boundaries. Direct illumination at a single scatter also includes the camera-side path when evaluating line saturation. The diffuse solver uses a vertical overlying column for diffuse layer opacities. This cannot track the full spectral correlations of successive scatterings. The browser, catalogue stars and numerical solver use the same slant-column table. The oxygen-pair contribution is independent. Its vertical number integral is `N(O₂)²/(2H)`, and the local profile falls off with scale height `H/2`. Mean oxygen-pair cross sections in a band remain approximate in the strongest optically thick features.
 
 ### Rebuild the absorption table
 
@@ -80,3 +80,17 @@ At standard Earth settings, isolated zenith radiance at night is about 0.000126 
 In a horizontally uniform atmosphere, all observers' rays at the same elevation share the same density columns, optical depth and beam-independent part of the source. The solver now reuses that work while retaining each ray's solar path, finite light-source quadrature and scattering angle. Refracted column calculations can also consume quadrature samples directly. The 3-second clock interval begins after a completed calculation, so the pending observation cannot starve the displayed frame.
 
 Before changing the diffuse model, 11 standard-quality comparisons against commit `53006b8` gave identical float32 RGB samples. Comparisons covered Earth from +45° to −30°, Mars, the M-dwarf Earth, the ammonia world, the Moon and a partially set WASP-12b star. Single-run Node timings on this workstation fell from 7.14 to 1.53 s for a 45° Earth calculation with cached geometry, 8.66 to 2.54 s at +2° from cold and 19.35 to 6.06 s on the ammonia world. These are intermediate measurements, not performance guarantees.
+
+## Diffuse angular transport
+
+Previously all the light from each hemisphere was represented by one flux. This lost direction information after the first scatter. The worst errors in a controlled 550 nm set reached 38% for diffuse irradiance and 50% for zenith radiance. The new solver carries 16 discrete zenith directions and up to 16 Fourier modes. Rayleigh needs just the first three modes. Higher orders resolve the forward particle lobe. The scattering matrix preserves unit angular integral and reciprocity, including when a forward peak falls between quadrature points.
+
+We compared the complete spectral renderer against [PythonicDISORT](https://doi.org/10.21105/joss.06442) 2.0.1 with 64 streams. A very large planet radius, small stellar disc, disabled refraction and well-mixed particles approximate the same flat, horizontally uniform atmosphere. The reference varies molecular optical depth from 0.1 to 2, particle depth from 0 to 30, surface reflectance from 0 to 0.3 and particle asymmetry up to 0.85. Solar elevations are 15° and 45° for flux and zenith, and 30° for the directional check.
+
+| Quantity | Samples | Mean absolute relative error | Largest |
+| --- | ---: | ---: | ---: |
+| Diffuse irradiance | 18 | 0.276% | 1.968% |
+| Zenith radiance | 18 | 0.482% | 2.963% |
+| Radiance at six elevations and ten azimuths in five atmospheres | 300 | 0.665% | 2.646% |
+
+Run `node docs/sky-realism-audit/check-disort.mjs` for the end-to-end comparison. The independent reference tables can be regenerated with `python3 docs/sky-realism-audit/build-disort.py` using NumPy and PythonicDISORT 2.0.1. The ordinary tests also check the layer solver directly. These controlled results describe numerical accuracy under matched assumptions. They cannot establish an exoplanet's chemistry, cloud structure or actual appearance.

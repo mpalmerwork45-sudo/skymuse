@@ -1,0 +1,200 @@
+[
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0,
+    "albedo": 0,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.04648083923175972,
+    "radiance": 0.009061424433772645
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0,
+    "albedo": 0,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.04109495814018618,
+    "radiance": 0.006170174002676311
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0,
+    "albedo": 0.3,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.06361718366863578,
+    "radiance": 0.012145776716633727
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0,
+    "albedo": 0.3,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.0467254599733771,
+    "radiance": 0.007183601997608838
+  },
+  {
+    "rayleigh": 0.5,
+    "aerosol": 0,
+    "albedo": 0.12,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.1910743478508808,
+    "radiance": 0.0447749352864792
+  },
+  {
+    "rayleigh": 0.5,
+    "aerosol": 0,
+    "albedo": 0.12,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.10343387919073484,
+    "radiance": 0.021667817890639308
+  },
+  {
+    "rayleigh": 2,
+    "aerosol": 0,
+    "albedo": 0.1,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.26373282481460036,
+    "radiance": 0.0865654401927825
+  },
+  {
+    "rayleigh": 2,
+    "aerosol": 0,
+    "albedo": 0.1,
+    "g": 0,
+    "ssa": 1,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.07226548694225617,
+    "radiance": 0.02456338834488089
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0.06,
+    "albedo": 0.12,
+    "g": 0.65,
+    "ssa": 0.95,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.09348902321531716,
+    "radiance": 0.017020025012104978
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0.06,
+    "albedo": 0.12,
+    "g": 0.65,
+    "ssa": 0.95,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.06614883772516089,
+    "radiance": 0.008517720690083396
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0.3,
+    "albedo": 0.3,
+    "g": 0.72,
+    "ssa": 0.9,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.2248773256859467,
+    "radiance": 0.036723924558418004
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 0.3,
+    "albedo": 0.3,
+    "g": 0.72,
+    "ssa": 0.9,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.11109416081972703,
+    "radiance": 0.012812311117440042
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 1,
+    "albedo": 0.3,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.48971473293405154,
+    "radiance": 0.06405533791116706
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 1,
+    "albedo": 0.3,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.15784774250099118,
+    "radiance": 0.01834011629378856
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 4,
+    "albedo": 0.3,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.517667192502968,
+    "radiance": 0.14449319371667704
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 4,
+    "albedo": 0.3,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.1192845645844115,
+    "radiance": 0.03290208651887479
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 30,
+    "albedo": 0.1,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 45,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.15734719904394498,
+    "radiance": 0.06251134405688097
+  },
+  {
+    "rayleigh": 0.1,
+    "aerosol": 30,
+    "albedo": 0.1,
+    "g": 0.85,
+    "ssa": 0.999,
+    "elevation": 15,
+    "isotropic": 0.04024347295919617,
+    "flux": 0.0357907334887381,
+    "radiance": 0.014219033074206602
+  }
+]

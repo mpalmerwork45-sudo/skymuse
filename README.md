@@ -2,7 +2,7 @@
 
 Explore 34 planetary, lunar, exoplanet and fictional skies using spectral atmospheric transport, a catalogue starfield and physical viewing geometry.
 
-The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, approximate hemispheric multiple scattering, finite stellar discs, reflected companion illumination, [molecular absorption](docs/sky-realism-audit/README.md) including oxygen pairs, ozone, methane, water and ammonia, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” is an SDR viewing approximation, not a calibrated reproduction of human vision.
+The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, 16-stream multiple scattering, finite stellar discs, reflected companion illumination, [molecular absorption](docs/sky-realism-audit/README.md) including oxygen pairs, ozone, methane, water and ammonia, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” is an SDR viewing approximation, not a calibrated reproduction of human vision.
 
 For a side-by-side comparison of the same atmosphere under five stellar spectra, see the [stellar sky audit and rendered comparisons](docs/stellar-sky-audit/README.md). Read the [model specification, audit changes, sources and remaining limitations](docs/science-model.md). The [original audit](docs/science-authenticity-audit.md) and its evidence describe the pre-fix implementation.
 
@@ -56,7 +56,7 @@ With the dev server running, open `/tests/sky-render.html` for floating-point GP
 
 - `src/science/spectrum.ts`, `data/`: CIE integration, stellar spectra and sourced data.
 - `src/science/atmosphere.ts`, `geometry.ts`, `refraction.ts`: optical columns, curved spherical paths, angular maps and finite-disc illumination.
-- `src/science/twoStream.ts`, `transport.ts`, `sky.worker.ts`: layered diffuse transport and spectral sky integration.
+- `src/science/ordinates.ts`, `twoStream.ts`, `transport.ts`, `sky.worker.ts`: layered diffuse transport and spectral sky integration.
 - `src/science/worlds.ts`, `astronomy.ts`, `lighting.ts`: preset assumptions, ephemerides, observer frames, satellites, reflected illumination and rings.
 - `src/science/customWorld.ts`, `src/ui/WorldEditor.tsx`: validated custom scenarios, composition/density coupling, browser persistence and the editor.
 - `src/three/skyShader.ts`, `stars.ts`, `display.ts`: physical radiance, angular projection, terrain/bodies, catalogue stars and display adaptation.
