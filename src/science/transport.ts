@@ -5,11 +5,15 @@ import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySe
 import { lowerIndex } from './sampling';
 import { emittingLayer, solveLayers } from './twoStream';
 import { refractiveIndex } from './refraction';
+import { lineAtRow, lineDepth, lineRow } from './absorption';
 import { glowStrip } from './airglow';
 
 export const phaseR = (cos: number, isotropic = 0) =>
   ((1 - isotropic) * 3 * (1 + cos*cos) + 4 * isotropic) / (16 * Math.PI);
-export const phaseHG=(cos:number,g:number)=>(1-g*g)/(4*Math.PI*(1+g*g-2*g*cos)**1.5);
+export function phaseHG(cos:number,g:number) {
+  const d=1+g*g-2*g*cos;
+  return (1-g*g)/(4*Math.PI*d*Math.sqrt(d));
+}
 export interface TransportResult {
   width:number; height:number; radiance:Float32Array; columns:Float32Array;
   fullAzimuth:boolean;
@@ -42,10 +46,16 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
   const columns=Array.from(heights,h=>sun.map(q=>lookup.sampleLight([0,g.radius+Math.max(.001,h),0],q.dir)));
   const rho=reflectance(w.surfaceColor,w.groundAlbedo);
   const up:Float64Array[]=[],down:Float64Array[]=[];
+  // The four sub-rays used at a layer straddling the shadow are geometric.
+  // Evaluate each set once, independent of wavelength.
+  const subRays=heights.slice(0,-1).map((h,j)=>sun.map((beam,k)=>
+    (columns[j][k]&&columns[j+1][k])?null:Array.from({length:4},(_,l)=>
+      lookup.sampleLight([0,g.radius+h+(l+.5)/4*(heights[j+1]-h),0],beam.dir))));
+  const vertical=heights.slice(0,-1).map((h,j)=>verticalColumn(g,h,heights[j+1]));
   for(let i=0;i<BANDS;i++) {
     const layers=[];
     for(let j=0;j<heights.length-1;j++) {
-      const c=verticalColumn(g,heights[j],heights[j+1]);
+      const c=vertical[j];
       const tau=opticalDepth(s.optics,i,c,Math.exp(-heights[j+1]/g.gasH));
       const tr=s.optics.rayleigh[i]*c[0],tm=s.optics.aerosol[i]*c[1],tc=s.optics.cloud[i]*c[3],scat=tr+tm+tc;
       const asym=scat>0?(tm*s.optics.aerosolG[i]+tc*w.clouds.g)/scat:0;
@@ -59,9 +69,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
         let apparentMu=((a?.direction[1]??0)+(b?.direction[1]??0))/2;
         if(!a || !b) {
           mean=0;let muNumerator=0;
-          for(let l=0;l<4;l++) {
-            const h=heights[j]+(l+.5)/4*(heights[j+1]-heights[j]);
-            const cc=lookup.sampleLight([0,g.radius+h,0],sun[k].dir);
+          for(const cc of subRays[j][k]!) {
             if(cc){const light=cc.focusing*Math.exp(-opticalDepth(s.optics,i,cc.columns))/4;mean+=light;muNumerator+=light*cc.direction[1];}
           }
           apparentMu=mean>0?muNumerator/mean:0;
@@ -90,6 +98,102 @@ export function hemisphereCellWeights(x:number,width:number,sinLower:number,sinU
   return {solidAngle, projectedAngle: solidAngle * (sinUpper + sinLower) / 2};
 }
 
+type DiffuseProfile = ReturnType<typeof diffuseProfile>;
+type Disc = ReturnType<typeof stellarDisc>;
+type ViewRay = ReturnType<typeof raySegments>;
+
+interface ViewCell {
+  radiusOffset:number;
+  height:number;
+  dx:number;
+  dy:number;
+  gasMid:number;
+  dipole:Float64Array;
+  isotropic:Float64Array;
+  particles:Float64Array;
+  cloud:Float64Array;
+  lineMid:Float64Array;
+}
+
+/** Rotation around the local vertical leaves the observer path, extinction,
+ * two-stream contribution and thermal source unchanged. Compute those just
+ * once per elevation, leaving the solar path and phase for each azimuth. */
+function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseProfile|null,
+                     ray:ViewRay,thermalOn:boolean) {
+  const cells:ViewCell[]=[],background=new Float64Array(BANDS),multiple=new Float64Array(BANDS);
+  if(!profile)return {cells,background,multiple};
+  const optics=s.optics,atten=new Float64Array(BANDS).fill(1);
+  const blackbody=Float64Array.from(NM,nm=>thermalOn?planck(nm,w.temperatureK):0);
+  let gasBefore=0;
+  for(const seg of ray.segments) {
+    const dc=seg.density.map(d=>d*seg.ds) as Column;
+    const gasMid=gasBefore+.5*dc[0];
+    const index2=refractiveIndex(lookup.g,seg.h)**2,rayGain=s.refraction.gain/index2;
+    const at=lowerIndex(profile.heights,seg.h);
+    const f=Math.min(1,Math.max(0,(seg.h-profile.heights[at])/(profile.heights[at+1]-profile.heights[at])));
+    const mu=dot(seg.p,seg.direction)/length(seg.p);
+    const cell:ViewCell={
+      radiusOffset:seg.p[0],height:seg.p[1],dx:seg.direction[0],dy:seg.direction[1],gasMid,
+      dipole:new Float64Array(BANDS),isotropic:new Float64Array(BANDS),
+      particles:new Float64Array(BANDS),cloud:new Float64Array(BANDS),lineMid:new Float64Array(BANDS),
+    };
+    let scattering=false;
+    for(let i=0;i<BANDS;i++) {
+      if(atten[i]<1e-14)continue;
+      const tau=opticalDepth(optics,i,dc,gasBefore);
+      const tr=optics.rayleigh[i]*dc[0],tm=optics.aerosol[i]*dc[1],tc=optics.cloud[i]*dc[3],total=tr+tm+tc;
+      const up=profile.up[i][at]*(1-f)+profile.up[i][at+1]*f;
+      const down=profile.down[i][at]*(1-f)+profile.down[i][at+1]*f;
+      const transport=(tm*optics.aerosolG[i]+tc*w.clouds.g)*mu;
+      const diffuse=((total-transport)*up+(total+transport)*down)/(2*Math.PI);
+      const thermal=Math.max(0,tau-total)*index2*blackbody[i];
+      const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
+      const factor=rayGain*atten[i]*integral;
+      multiple[i]+=factor*diffuse;
+      background[i]+=factor*(diffuse+thermal);
+      atten[i]*=Math.exp(-tau);
+      if(total<=0||s.spectrum[i]===0)continue;
+      scattering=true;
+      const beam=factor*s.spectrum[i],isotropic=optics.rayleighIsotropic[i];
+      cell.dipole[i]=beam*tr*(1-isotropic);
+      cell.isotropic[i]=beam*tr*isotropic/(4*Math.PI);
+      cell.particles[i]=beam*tm;
+      cell.cloud[i]=beam*tc;
+      cell.lineMid[i]=lineDepth(optics.lines,i,gasMid);
+    }
+    if(scattering)cells.push(cell);
+    gasBefore+=dc[0];
+  }
+  return {cells,background,multiple};
+}
+
+function singleScatter(w:WorldSpec,s:SkyState,lookup:ColumnLookup,cap:Disc,cells:ViewCell[],az:number) {
+  const L=new Float64Array(BANDS),east=Math.sin(az),south=-Math.cos(az);
+  const {extinction,lines,aerosolG}=s.optics;
+  const spectralPhase=!!w.aerosol.gRGB;
+  for(const cell of cells) {
+    const p:Vec3=[east*cell.radiusOffset,cell.height,south*cell.radiusOffset];
+    const tangent:Vec3=[east*cell.dx,cell.dy,south*cell.dx];
+    for(const beam of cap) {
+      const light=lookup.sampleLight(p,beam.dir);
+      if(!light)continue;
+      const mu=dot(tangent,light.direction),dipole=phaseR(mu);
+      const aerosol=phaseHG(mu,w.aerosol.g),cloud=phaseHG(mu,w.clouds.g);
+      const c=light.columns,factor=beam.weight*light.focusing;
+      const row=lineRow(c[0]+cell.gasMid);
+      for(let i=0;i<BANDS;i++) {
+        const t=extinction[i];
+        let tau=t[0]*c[0]+t[1]*c[1]+t[2]*c[2]+t[3]*c[3]+t[4]*c[4];
+        if(lines.active[i])tau+=lineAtRow(lines.depth,i,row)-cell.lineMid[i];
+        const phase=cell.dipole[i]*dipole+cell.isotropic[i]+cell.cloud[i]*cloud
+          +cell.particles[i]*(spectralPhase?phaseHG(mu,aerosolG[i]):aerosol);
+        L[i]+=phase*factor*Math.exp(-tau);
+      }
+    }
+  }
+  return L;
+}
+
 function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean):TransportResult {
   const start=performance.now(),opts=s,lookup=getLookup(w,opts.refractionOn!==false),g=lookup.g;
   const {width,height,steps,layers}=quality,p:Vec3=[0,w.radiusKm+(opts.observerHeightKm??.0017),0];
@@ -113,48 +217,11 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     const lo=y===0?0:((y-.5)/(height-1))**2*Math.PI/2;
     const hi=y===height-1?Math.PI/2:((y+.5)/(height-1))**2*Math.PI/2;
     const sinLower=Math.sin(lo),sinUpper=Math.sin(hi);
+    const {cells,background,multiple}=prepareView(w,s,lookup,profile,ray,emitThermal);
     for(let x=0;x<width;x++) {
-      // [0,pi] azimuth is sufficient for an azimuthally symmetric atmosphere.
       const az=x/(width-1)*Math.PI;
-      const east=Math.sin(az), south=-Math.cos(az);
-      const atten=new Float64Array(BANDS).fill(1),L=new Float64Array(BANDS),L1=new Float64Array(BANDS),Lm=new Float64Array(BANDS);
-      // In a spherical atmosphere ray positions, tangent directions and all
-      // density samples at this elevation rotate together about the zenith.
-      let gasBefore=0;
-      if(profile)for(const seg of ray.segments) {
-        const position:Vec3=[east*seg.p[0],seg.p[1],south*seg.p[0]];
-        const tangent:Vec3=[east*seg.direction[0],seg.direction[1],south*seg.direction[0]];
-        const dc=seg.density.map(d=>d*seg.ds) as Column;
-        const sunlight=cap.map(q=>lookup.sampleLight(position,q.dir));
-        const localIndexSquared=refractiveIndex(g,seg.h)**2,rayGain=s.refraction.gain/localIndexSquared;
-        const phases=sunlight.map(light=>{const mu=light?dot(tangent,light.direction):0;return {r:phaseR(mu),mu};});
-        const at=lowerIndex(profile.heights,seg.h);
-        const f=Math.min(1,Math.max(0,(seg.h-profile.heights[at])/(profile.heights[at+1]-profile.heights[at])));
-        for(let i=0;i<BANDS;i++) {
-          if(atten[i]<1e-14) continue;
-          const tau=opticalDepth(s.optics,i,dc,gasBefore),tr=s.optics.rayleigh[i]*dc[0],tm=s.optics.aerosol[i]*dc[1],tc=s.optics.cloud[i]*dc[3];
-          let single=0;
-          for(let k=0;k<cap.length;k++) {
-            const light=sunlight[k];if(!light) continue;
-            const molecularPhase = phases[k].r + s.optics.rayleighIsotropic[i] * (1 / (4 * Math.PI) - phases[k].r);
-            const phase=tr*molecularPhase+tm*phaseHG(phases[k].mu,s.optics.aerosolG[i])+tc*phaseHG(phases[k].mu,w.clouds.g);
-            single+=s.spectrum[i]*cap[k].weight*light.focusing*Math.exp(-opticalDepth(s.optics,i,light.columns,gasBefore+.5*dc[0]))*phase;
-          }
-          const up=profile.up[i][at]*(1-f)+profile.up[i][at+1]*f;
-          const down=profile.down[i][at]*(1-f)+profile.down[i][at+1]*f;
-          // Hemispheric source-function reconstruction. This source uses only
-          // diffuse light: no duplication of the separately integrated first scatter.
-          const mu=dot(seg.p,seg.direction)/length(seg.p);
-          const asym=(tm*s.optics.aerosolG[i]+tc*w.clouds.g)/Math.max(1e-30,tr+tm+tc);
-          const multiple=(tr+tm+tc)*((1-asym*mu)*up+(1+asym*mu)*down)/(2*Math.PI);
-          const thermal=emitThermal?Math.max(0,tau-tr-tm-tc)*localIndexSquared*planck(NM[i],w.temperatureK):0;
-          const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
-          L[i]+=rayGain*atten[i]*(single+multiple+thermal)*integral;
-          L1[i]+=rayGain*atten[i]*single*integral;Lm[i]+=rayGain*atten[i]*multiple*integral;
-          atten[i]*=Math.exp(-tau);
-        }
-        gasBefore+=dc[0];
-      }
+      const L1=singleScatter(w,s,lookup,cap,cells,az),L=background.slice();
+      for(let i=0;i<BANDS;i++) L[i]+=L1[i];
       const emitted=glow?.(az,L)??0;
       const colour=rgb(L),offset=(y*width+x)*4;
       radiance.set([...colour,1],offset);
@@ -163,7 +230,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
       for(let i=0;i<BANDS;i++) {
         diffuseSpectrum[i]+=L[i]*projectedAngle;
         singleLux+=L1[i]*CIE[i][1]*projectedAngle;
-        multipleLux+=Lm[i]*CIE[i][1]*projectedAngle;
+        multipleLux+=multiple[i]*CIE[i][1]*projectedAngle;
       }
       meanLuminance+=Math.max(0,L.reduce((n,l,i)=>n+l*CIE[i][1],0))*solidAngle/(2*Math.PI);
     }

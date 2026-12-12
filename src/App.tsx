@@ -40,7 +40,12 @@ export default function App(){
  const renderedSky=useMemo(()=>computeSky(renderedWorld,{...(transport.completed?.options??options),eyeAdapted:eye,exposure}),[renderedWorld,transport.completed,options,eye,exposure]);
  const renderedScene=!transport.current&&transport.completed?transport.completed.scene:{astronomy,observation};
  const sky=useMemo(()=>({...state,lux:transport.result?.lux??state.lux,diffuseLux:transport.result?.diffuseLux??0,airglowLux:transport.result?.airglowLux??0}),[state,transport.result]);
- useEffect(()=>{if(!play||observation.mode!=='ephemeris')return;const id=setInterval(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+600000).toISOString()})),3000);return()=>clearInterval(id);},[play,observation.mode]);
+ // A slow solve must publish its frame before the next time step is queued.
+ useEffect(()=>{
+  if(!play||observation.mode!=='ephemeris'||transport.busy||transport.error)return;
+  const id=setTimeout(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+600000).toISOString()})),3000);
+  return()=>clearTimeout(id);
+ },[play,observation.mode,observation.date,transport.busy,transport.error]);
  const selectWorld=(id:string)=>{
   setWorldId(id);setPlay(false);setGlow(g=>g==='only'?'on':g);setView({...DEFAULT_VIEW});
   const selected=id===CUSTOM_WORLD_ID?customWorld:WORLDS.find(w=>w.id===id);
@@ -85,7 +90,7 @@ export default function App(){
     <label>Lat <input aria-label="Latitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-90} max={90} value={observation.latitude} onChange={e=>setObservation(o=>({...o,latitude:Math.max(-90,Math.min(90,Number(e.target.value)))}))}/></label>
     <label>Lon E <input aria-label="Longitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-180} max={180} value={observation.longitude} onChange={e=>setObservation(o=>({...o,longitude:Math.max(-180,Math.min(180,Number(e.target.value)))}))}/></label>
    </div>
-   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex items-center gap-4 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><span className="text-[10px] text-neutral-400">10 simulated minutes / 3 seconds</span></div>}
+   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex items-center gap-4 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><span className="text-[10px] text-neutral-400">10-minute steps · 3 seconds per view</span></div>}
    <p className="text-[10px] text-neutral-400">{observation.mode==='manual'?'Manual illumination; date and location orient catalogue stars and companions. ':''}{astronomy.note}</p>
    <p className="mt-1 text-center text-[10px] text-neutral-500">Drag to look · scroll to zoom · {refraction?'apparent view / geometric stellar coordinates':'geometric rays'} · terrain is illustrative</p>
   </section>

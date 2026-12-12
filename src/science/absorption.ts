@@ -64,13 +64,21 @@ export function makeLineAbsorption(w: WorldSpec, molecules: number): LineAbsorpt
   return {depth, active, pairs};
 }
 
+/** Fractional row coordinate, with a linear continuation to zero gas below
+ * row zero. Compute once per path when evaluating all spectral bands. */
+export function lineRow(gas:number):number {
+  const m=gas*2**(-LINE_MIN_POWER);
+  if(m<1)return Math.max(0,m)-1;
+  return Math.min(LINE_ROWS-1,Math.log2(m)*LINE_STEPS_PER_OCTAVE);
+}
+export function lineAtRow(depth:Float32Array,i:number,x:number):number {
+  if(x<=0)return depth[i]*(x+1);
+  const j=Math.min(LINE_ROWS-2,Math.floor(x)), offset=j*BANDS+i;
+  return depth[offset]+(x-j)*(depth[offset+BANDS]-depth[offset]);
+}
+
 /** Effective band optical depth -ln(mean transmission) along the entire path.
  * Adding segment optical depths directly would repeatedly reset saturated lines. */
 export function lineDepth(lines: LineAbsorption, i: number, gas: number): number {
-  if (!lines.active[i] || gas <= 0) return 0;
-  const x = (Math.log2(gas) - LINE_MIN_POWER) * LINE_STEPS_PER_OCTAVE;
-  if (x <= 0) return lines.depth[i] * gas * 2**(-LINE_MIN_POWER);
-  if (x >= LINE_ROWS-1) return lines.depth[(LINE_ROWS-1)*BANDS+i];
-  const j = Math.floor(x), offset = j*BANDS+i;
-  return lines.depth[offset] + (x-j)*(lines.depth[offset+BANDS] - lines.depth[offset]);
+  return lines.active[i] ? lineAtRow(lines.depth,i,lineRow(gas)) : 0;
 }

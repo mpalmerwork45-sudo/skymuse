@@ -26,6 +26,7 @@ export interface AtmosGeometry {
   radius: number; top: number; gasH: number; aerosolH: number;
   ozoneCentre: number; ozoneSigma: number; cloudCentre: number; cloudSigma: number;
   refractiveQ0: number;
+  ozonePeak: number; cloudPeak: number;
   samplingHeights: number[];
 }
 /** Normalized columns of gas, aerosol, ozone, cloud and gas pairs.
@@ -52,6 +53,7 @@ export function atmosphereGeometry(w: WorldSpec, refractionOn = true): AtmosGeom
   if(w.pressureBar>0 && top/192>gasH)seed(0,gasH,0,48);
   if(w.aerosol.density>0 && top/192>aerosolH)seed(0,aerosolH,0,48);
   return {radius:w.radiusKm,top,samplingHeights,
+    ozonePeak:gaussian(25,25,8),cloudPeak:gaussian(w.clouds.centreKm,w.clouds.centreKm,w.clouds.sigmaKm),
     gasH,aerosolH,ozoneCentre:25,ozoneSigma:8,cloudCentre:w.clouds.centreKm,cloudSigma:w.clouds.sigmaKm,refractiveQ0};
 }
 
@@ -69,9 +71,11 @@ function gaussian(h: number,centre: number,sigma: number): number {
 /** Density profiles normalised to unit vertical column; units km⁻¹. */
 export function densities(g: AtmosGeometry,h: number): Column {
   if (h<-.001 || h>g.top) return [0,0,0,0,0]; h=Math.max(0,h);
-  return [Math.exp(-h/g.gasH)/g.gasH,Math.exp(-h/g.aerosolH)/g.aerosolH,
-    gaussian(h,g.ozoneCentre,g.ozoneSigma),gaussian(h,g.cloudCentre,g.cloudSigma),
-    2*Math.exp(-2*h/g.gasH)/g.gasH];
+  const gas=Math.exp(-h/g.gasH);
+  return [gas/g.gasH,Math.exp(-h/g.aerosolH)/g.aerosolH,
+    g.ozonePeak*Math.exp(-.5*((h-g.ozoneCentre)/g.ozoneSigma)**2),
+    g.cloudPeak*Math.exp(-.5*((h-g.cloudCentre)/g.cloudSigma)**2),
+    2*gas*gas/g.gasH];
 }
 export function verticalColumn(g: AtmosGeometry,low: number,high: number): Column {
   const gaussianIntegral=(c:number,s:number)=>(erf((high-c)/s/Math.SQRT2)-erf((low-c)/s/Math.SQRT2))/(1+erf(c/s/Math.SQRT2));
@@ -166,10 +170,10 @@ function sourceRecords(g:AtmosGeometry,height:number,size=384,count=48):SourceRe
     const d:Vec3=[Math.cos(elevation),Math.sin(elevation),0];
     let geometricElevation=elevation,ground=false,columns:Column=[0,0,0,0,0];
     if(g.refractiveQ0>0){
-      const path=traceRefractedRay(g,p,d,count);ground=path.ground;geometricElevation=path.geometricElevation;
-      for(const node of path.nodes)for(const sample of node.samples){
-        const rho=densities(g,sample.height);for(let k=0;k<COLUMN_COUNT;k++)columns[k]+=rho[k]*sample.ds;
-      }
+      const path=traceRefractedRay(g,p,d,count,(height,ds)=>{
+        const rho=densities(g,height);for(let k=0;k<COLUMN_COUNT;k++)columns[k]+=rho[k]*ds;
+      });
+      ground=path.ground;geometricElevation=path.geometricElevation;
     }else{
       const c=pathColumns(g,p,d,count);ground=c===null;if(c)columns=c;
     }

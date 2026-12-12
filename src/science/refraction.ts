@@ -109,8 +109,11 @@ function turningRadius(g: RefractiveProfile, invariant: number, low: number, hig
 /** Radial quadrature avoids Cartesian step drift and resolves grazing tangencies.
  * Density quadrature nodes are returned so extinction uses the identical path.
  * Paths that turn outward and return to the surface are represented explicitly.
+ * Column-only callers can consume quadrature samples directly to skip allocation
+ * of intermediate positions, directions and nodes.
  */
-export function traceRefractedRay(g: RefractiveProfile, origin: Vec3, apparentDirection: Vec3, count = 64): RefractedPath {
+export function traceRefractedRay(g: RefractiveProfile, origin: Vec3, apparentDirection: Vec3, count = 64,
+    visitSample?: (heightKm:number, distanceKm:number) => void): RefractedPath {
   const r0 = length(origin), up = scale(origin, 1/r0), d0 = unit(apparentDirection);
   const mu = Math.max(-1, Math.min(1, dot(up, d0)));
   const horizontal = sub(d0, scale(up, mu));
@@ -167,10 +170,13 @@ export function traceRefractedRay(g: RefractiveProfile, origin: Vec3, apparentDi
         const q = invariant / nr(g,r), radial = Math.sqrt(Math.max(1e-24, 1-q*q));
         const step = w*dt*drdt/radial;
         ds += step; dphi += step*q/r;
-        samples.push({height: r-g.radius, ds: step});
+        if(visitSample)visitSample(r-g.radius,step);
+        else samples.push({height: r-g.radius, ds: step});
       }
-      const r = a + (b-a)*Math.sin(tm*Math.PI/2)**2, angle = phi + dphi/2;
-      nodes.push({p: positionAt(r,angle), direction: directionAt(r,angle,sign), h:r-g.radius, ds, samples});
+      if(!visitSample) {
+        const r = a + (b-a)*Math.sin(tm*Math.PI/2)**2, angle = phi + dphi/2;
+        nodes.push({p: positionAt(r,angle), direction: directionAt(r,angle,sign), h:r-g.radius, ds, samples});
+      }
       phi += dphi; distance += ds; lastRadius = b; lastSign = sign;
     }
   }
