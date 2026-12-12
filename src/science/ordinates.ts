@@ -141,7 +141,7 @@ export interface DiffuseField {
 /** Solve one band. For each azimuthal cosine mode, build the upward response
  * of the stack below each interface. Then propagate the top boundary down. */
 export function solveOrdinates(layers:OpticalLayer[],height:number[],albedo:number,groundFlux:number,
-                               isotropic:number,gAerosol:number,gCloud:number,orders:number):DiffuseField {
+                               isotropic:number,gAerosol:number,gCloud:number,orders:number,topRadiance=0):DiffuseField {
   const molecular=kernel(null,orders),particles=kernel(gAerosol,orders),cloud=kernel(gCloud,orders);
   const count=layers.length;
   const intensity=new Float64Array(count*N*orders);
@@ -219,6 +219,7 @@ export function solveOrdinates(layers:OpticalLayer[],height:number[],albedo:numb
       r.set(next);
     }
     const top=new Float64Array(RHS),bottom=new Float64Array(RHS);
+    if(m===0)top.fill(topRadiance,0,HALF);
     top[HALF]=bottom[HALF]=1;
     for(let z=count-1;z>=0;z--) {
       for(let i=0;i<N;i++) {

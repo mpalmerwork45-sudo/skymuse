@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {WORLDS,type WorldSpec} from '../src/science/worlds';
 import {computeSky,displayGain,transmission,type SkyOptions} from '../src/science/atmosphere';
 import {computeTransport,type TransportResult} from '../src/science/transport';
-import {observe,type AstronomyState} from '../src/science/astronomy';
+import {loadPioneer} from '../src/science/nightSky';
+import {observe,nightFrame,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
 import {luminance,rgb,BAND_RGB,NM} from '../src/science/spectrum';
 import {SOLAR_LIMB,limbRadiance,shadowGeometry} from '../src/science/disc';
@@ -266,6 +267,19 @@ try{
  check('Dark-adapted ground retains its spectrum and occludes background stars',
    Math.abs(rodGround[0]/night.t.groundScotopic-1)<.005&&rodGround[3]===1,{rodGround,target:night.t.groundScotopic});
  sky.uniforms.uNight.value=0;
+ const map=await fetch(new URL('../src/science/data/pioneer.bin',import.meta.url));
+ check('Pioneer diffuse sky loads',map.ok&&loadPioneer(new Uint8Array(await map.arrayBuffer())));
+ const sa=observe(world('earth'),{mode:'ephemeris',date:'2024-06-06T15:30:00Z',latitude:-30,longitude:139});
+ const cosmos=setup(moon,{sunElevDeg:-77,nightFrame:nightFrame(world('earth'),sa)},false);
+ const testStars=[6.4,6.6].map((mag,i)=>[i,0,0,10,0,0,0,mag,.65]);
+ const selected=starAttributes(testStars,moon,cosmos.s,frame,observation,cosmos.t);
+ check('Only stars brighter than the Pioneer cutoff are resolved with the map',selected.positions.length===3);
+ point(0,89.999,2);render();
+ const backgroundY=luminance(raw(256,256)),referenceY=luminance(rgb(cosmos.t.zenithSpectrum));
+ check('Zenith through the celestial background texture matches the spectral calculation',referenceY>0&&Math.abs(backgroundY/referenceY-1)<.003,{backgroundY,referenceY});
+ point(0,-80,5);render();const darkGround=raw(256,256);
+ check('The celestial background illuminates ground without shining through it',
+   darkGround[3]===1&&Math.abs(darkGround[0]/cosmos.t.groundRGB[0]-1)<.003,{darkGround,target:cosmos.t.groundRGB});
  const dallas={mode:'ephemeris' as const,date:'2024-04-08T18:43:00Z',latitude:32.78,longitude:-96.8};
  const eclipse=observe(world('earth'),dallas);
  const eWorld={...world('earth'),distanceAU:eclipse.distanceAU};
@@ -288,5 +302,5 @@ try{
 finally{
  const result={passed:checks.every(c=>c.passed),checks,errors};(window as unknown as {skyRenderResults:typeof result}).skyRenderResults=result;
  document.querySelector('#results')!.textContent=JSON.stringify(result,null,2);document.title=`${result.passed?'PASS':'FAIL'} — physical rendering checks`;
- renderer.dispose();target.dispose();starTarget.dispose();geometry.dispose();sky.material.dispose();sky.uniforms.uBodyReflectance.value.dispose();display.material.dispose();stars.material.dispose();stars.geometry.dispose();
+ renderer.dispose();target.dispose();starTarget.dispose();geometry.dispose();sky.material.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uNightSky.value.dispose();display.material.dispose();stars.material.dispose();stars.geometry.dispose();
 }

@@ -45,6 +45,8 @@ const fragment=`precision highp float;
 varying vec2 vUv;
 ${projectionGLSL}
 ${visionGLSL}
+uniform sampler2D uNightSky;
+uniform vec2 uNightSize;
 uniform sampler2D uSky,uColumns,uSpectral,uBodyReflectance,uLineDepth;
 uniform sampler2D uRefractionForward,uRefractionInverse;
 uniform vec2 uRefractionMin;
@@ -356,6 +358,12 @@ void main(){
    }
   }
  }else opacity=1.;
+ if(uNightSize.x>1.&&opacity<1.){
+  float az=dot(ray.xz,ray.xz)>1e-12?atan(ray.x,-ray.z):0.;
+  vec2 coordinate=vec2(fract(az/(2.*PI)),asin(clamp(ray.y,0.,1.))*2./PI);
+  vec2 uv=(coordinate*(uNightSize-1.)+.5)/uNightSize;
+  light+=(1.-opacity)*texture2D(uNightSky,uv);
+ }
  // A resolved bright moon or sun still stimulates cones in a dark field.
  float localRods=uNight*(1.-smoothstep(.05,5.,dot(light.rgb,vec3(.2126,.7152,.0722))));
  gl_FragColor=vec4(nightVision(light,localRods),opacity);
@@ -364,6 +372,8 @@ void main(){
 export function createSkyMaterial(){
  const uniforms={
   uResolution:{value:new THREE.Vector2(1280,800)},uForward:{value:new THREE.Vector3(1,0,0)},uRight:{value:new THREE.Vector3(0,0,1)},uUp:{value:new THREE.Vector3(0,1,0)},uFov:{value:60*DEG},uYaw:{value:0},uFisheye:{value:false},
+  uNightSize:{value:new THREE.Vector2(1,1)},
+  uNightSky:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
   uSky:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
   uColumns:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
   uLineDepth:{value:new THREE.DataTexture(new Float32Array(BANDS*LINE_ROWS),BANDS,LINE_ROWS,THREE.RedFormat,THREE.FloatType)},
@@ -431,10 +441,13 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  u.uBodyReflectance.value.image.data=bodyData;u.uBodyReflectance.value.needsUpdate=true;
 }
 export function bindTransport(u:SkyUniforms,r:TransportResult){
- u.uSky.value.dispose();u.uColumns.value.dispose();
+ u.uSky.value.dispose();u.uColumns.value.dispose();u.uNightSky.value.dispose();
+ const bg=r.background;
+ u.uNightSize.value.set(bg?.width??1,bg?.height??1);
+ u.uNightSky.value=new THREE.DataTexture(bg?.pixels??new Float32Array(4),bg?.width??1,bg?.height??1,THREE.RGBAFormat,THREE.FloatType);
  u.uSky.value=new THREE.DataTexture(r.radiance,r.width,r.height,THREE.RGBAFormat,THREE.FloatType);
  u.uColumns.value=new THREE.DataTexture(r.columns,r.height,2,THREE.RGBAFormat,THREE.FloatType);
- for(const tex of [u.uSky.value,u.uColumns.value]){tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;}
+ for(const tex of [u.uSky.value,u.uColumns.value,u.uNightSky.value]){tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;}
  u.uSkyWidth.value=r.width;u.uSkyHeight.value=r.height;
  u.uFullAzimuth.value=r.fullAzimuth;u.uGroundLightCount.value=Math.min(13,r.groundLights.length);
  r.groundLights.slice(0,13).forEach((l,i)=>{u.uGroundLights.value[i].set(...l.direction,l.radiusRad);u.uGroundLighting.value[i].set(...l.rgb,l.scotopic);});

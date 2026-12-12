@@ -10,6 +10,7 @@ import { incidentDisc } from './disc';
 import { layerTemperature, overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
+import { nightWeights, nightRadiance, hasPioneer, meanIncidentSky } from './nightSky';
 import { glowStrip } from './airglow';
 import { addTwilight, twilightField } from './twilight';
 
@@ -24,6 +25,8 @@ export interface TransportResult {
   /** Linear photopic RGB plus independent scotopic luminance in alpha. */
   radiance:Float32Array; columns:Float32Array;
   fullAzimuth:boolean;
+  /** Transmitted celestial background. Scattered light is already in radiance. */
+  background?: {pixels:Float32Array;width:number;height:number;lux:number;scatteredLux:number};
   groundLights:{direction:Vec3;radiusRad:number;rgb:Vec3;scotopic:number}[];
   meanScotopic:number;groundScotopic:number;groundDiffuseScotopic:number;
   diffuseRGB:Vec3; groundRGB:Vec3; groundDirectRGB:Vec3; groundDiffuseRGB:Vec3;
@@ -50,9 +53,9 @@ function beamMean(a:number,b:number):number {
   return (Math.exp(-a)-Math.exp(-b))/(b-a);
 }
 
-export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:number,thermalOn=true,angularOn=true) {
+export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:number,thermalOn=true,angularOn=true,topRadiance?:Float64Array) {
   const g=lookup.g, heights=heightGrid(g,0,n+1);
-  const sun=incidentDisc(direction(0,s.sunElevDeg),s.starAngularDeg*DEG/2,s.starAngularDeg>2?64:12,s.solarLimb);
+  const sun=topRadiance?[]:incidentDisc(direction(0,s.sunElevDeg),s.starAngularDeg*DEG/2,s.starAngularDeg>2?64:12,s.solarLimb);
   const columns=Array.from(heights,h=>sun.map(q=>lookup.sampleLight([0,g.radius+Math.max(.001,h),0],q.dir)));
   const rho=reflectance(w.surfaceColor,w.groundAlbedo);
   const down:Float64Array[]=[],fields:(DiffuseField|null)[]=[];
@@ -97,11 +100,11 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
       layers.push(emittingLayer(tau,tau>0?scat/tau:0,asym,source*(1-forward)+thermal,source*forward+thermal));
     }
     const ground=rho[i]*s.directSpectrum[i]+(thermalOn?Math.PI*(1-rho[i])*refractiveIndex(g,0)**2*planck(NM[i],w.temperatureK):0);
-    const f=solveLayers(layers,rho[i],ground);
+    const f=solveLayers(layers,rho[i],ground,Math.PI*(topRadiance?.[i]??0));
     down.push(f.down);
     const hasScattering=s.optics.rayleigh[i]+s.optics.aerosol[i]+s.optics.cloud[i]>0;
     const illuminated=angular.some(layer=>layer.beam>0);
-    if(!angularOn||!hasScattering||(!illuminated&&ground===0&&!angular.some(layer=>layer.thermal>0))) {
+    if(!angularOn||!hasScattering||(!illuminated&&!topRadiance?.[i]&&ground===0&&!angular.some(layer=>layer.thermal>0))) {
       fields.push(null);
       continue;
     }
@@ -109,7 +112,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
       azimuthOrders(s.optics.aerosol[i],s.optics.aerosolG[i]),
       azimuthOrders(s.optics.cloud[i],w.clouds.g)) : 1;
     orders=Math.max(orders,bandOrders);
-    fields.push(solveOrdinates(angular,middle,rho[i],ground,s.optics.rayleighIsotropic[i],s.optics.aerosolG[i],w.clouds.g,bandOrders));
+    fields.push(solveOrdinates(angular,middle,rho[i],ground,s.optics.rayleighIsotropic[i],s.optics.aerosolG[i],w.clouds.g,bandOrders,topRadiance?.[i]));
   }
   return {fields,orders,down,rho};
 }
@@ -339,6 +342,7 @@ export function computeTransport(w:WorldSpec,opts:SkyOptions,quality:Quality=STA
     return {azimuth:az*DEG,result:integrateLight(w,state,quality,index===0)};
   });
   const first=parts[0].result;
+  if(s.nightFrame&&s.airglow!=='only'&&hasPioneer())addNaturalSky(w,s,first,quality);
   if(parts.length===1){first.elapsedMs=performance.now()-start;return first;}
   const width=first.fullAzimuth?first.width:2*(first.width-1)+1,height=first.height,radiance=new Float32Array(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -353,4 +357,82 @@ export function computeTransport(w:WorldSpec,opts:SkyOptions,quality:Quality=STA
     meanScotopic:scalar('meanScotopic'),groundScotopic:scalar('groundScotopic'),groundDiffuseScotopic:scalar('groundDiffuseScotopic'),
     diffuseRGB:vector('diffuseRGB'),groundRGB:vector('groundRGB'),groundDirectRGB:vector('groundDirectRGB'),groundDiffuseRGB:vector('groundDiffuseRGB'),
     lux:scalar('lux'),diffuseLux:scalar('diffuseLux'),meanLuminance:scalar('meanLuminance'),twoStreamLux:scalar('twoStreamLux'),singleLux:scalar('singleLux'),multipleLux:scalar('multipleLux'),elapsedMs:performance.now()-start};
+}
+
+/** Solar neighbourhood sky. Keep the transmitted structure separate from
+ * atmospheric radiance so that foreground bodies can occult it. The much
+ * smoother redistributed light uses a flux-matched isotropic top boundary.
+ */
+function addNaturalSky(w:WorldSpec,s:SkyState,t:TransportResult,quality:Quality) {
+  const frame=s.nightFrame!,lookup=getLookup(w,s.refractionOn!==false),g=lookup.g;
+  const p:Vec3=[0,w.radiusKm+(s.observerHeightKm??.0017),0];
+  const zero=new Float64Array(BANDS);
+  const source={...s,spectrum:zero,directSpectrum:zero};
+  const profile=diffuseProfile(w,source,lookup,quality.layers,false,true,meanIncidentSky(frame));
+  const flux=new Float64Array(BANDS);
+  let scatteredLux=0;
+  for(let y=0;y<t.height;y++){
+    const elevation=(y/(t.height-1))**2*Math.PI/2;
+    const ray=raySegments(g,p,[Math.cos(elevation),Math.sin(elevation),0],quality.steps);
+    const {multiple}=prepareView(w,source,lookup,profile,ray,false,0);
+    const col=rgb(multiple),rod=scotopic(multiple);
+    const lo=Math.max(0,(y-.5)/(t.height-1))**2*Math.PI/2;
+    const hi=Math.min(1,(y+.5)/(t.height-1))**2*Math.PI/2;
+    const omega=2*Math.PI*(Math.sin(hi)-Math.sin(lo));
+    const projected=Math.PI*(Math.sin(hi)**2-Math.sin(lo)**2);
+    for(let i=0;i<BANDS;i++){
+      const light=multiple[i]*CIE[i][1];
+      flux[i]+=multiple[i]*projected;
+      if(y===t.height-1)t.zenithSpectrum[i]+=multiple[i];
+      scatteredLux+=light*projected;
+      t.meanLuminance+=light*omega/(2*Math.PI);
+    }
+    t.meanScotopic+=rod*omega/(2*Math.PI);
+    for(let k=4*y*t.width;k<4*(y+1)*t.width;k+=4){
+      for(let c=0;c<3;c++)t.radiance[k+c]+=col[c];
+      t.radiance[k+3]+=rod;
+    }
+  }
+  // A separate local texture sampled every 1.5 degrees in azimuth and
+  // 1 degree in apparent elevation. Repeat north for continuous filtering.
+  const width=241,height=91,pixels=new Float32Array(4*width*height);
+  const spectrum=new Float64Array(BANDS),{forward,size,minElevation,gain}=s.refraction;
+  for(let y=0;y<height;y++){
+    const el=y*DEG;
+    const pos=Math.sqrt((el-minElevation)/(Math.PI/2-minElevation))*(size-1);
+    const j=Math.min(size-2,Math.floor(pos)),u=pos-j;
+    if(forward[4*j+3]*(1-u)+forward[4*j+7]*u<.5)continue;
+    const geometric=forward[4*j]*(1-u)+forward[4*j+4]*u;
+    const ray=raySegments(g,p,[Math.cos(el),Math.sin(el),0],quality.steps);
+    if(ray.ground)continue;
+    const total:Column=[0,0,0,0,0];
+    for(const seg of ray.segments)for(let k=0;k<5;k++)total[k]+=seg.density[k]*seg.ds;
+    const tr=Float64Array.from({length:BANDS},(_,i)=>gain*Math.exp(-opticalDepth(s.optics,i,total)));
+    const lower=Math.sin(Math.max(0,y-.5)*DEG),upper=Math.sin(Math.min(90,y+.5)*DEG);
+    for(let x=0;x<width;x++){
+      const weights=nightWeights(frame,direction(x*360/(width-1),geometric/DEG));
+      const {solidAngle,projectedAngle}=hemisphereCellWeights(x,width,lower,upper);
+      let luminance=0;
+      for(let i=0;i<BANDS;i++){
+        spectrum[i]=tr[i]*nightRadiance(weights,i);
+        flux[i]+=spectrum[i]*projectedAngle;
+        if(y===height-1&&x===0)t.zenithSpectrum[i]+=spectrum[i];
+        luminance+=spectrum[i]*CIE[i][1];
+      }
+      const rod=scotopic(spectrum),k=4*(y*width+x);
+      pixels.set(rgb(spectrum),k);pixels[k+3]=rod;
+      t.meanLuminance+=luminance*solidAngle/(2*Math.PI);
+      t.meanScotopic+=rod*solidAngle/(2*Math.PI);
+    }
+  }
+  const ground=flux.map((value,i)=>value*profile.rho[i]/Math.PI);
+  const col=rgb(flux),reflected=rgb(ground),rod=scotopic(ground);
+  const lux=flux.reduce((sum,v,i)=>sum+v*CIE[i][1],0);
+  t.background={pixels,width,height,lux,scatteredLux};
+  t.lux+=lux;t.diffuseLux+=lux;
+  for(let i=0;i<BANDS;i++)t.diffuseSpectrum[i]+=flux[i];
+  for(let c=0;c<3;c++){
+    t.diffuseRGB[c]+=col[c];t.groundRGB[c]+=reflected[c];t.groundDiffuseRGB[c]+=reflected[c];
+  }
+  t.groundScotopic+=rod;t.groundDiffuseScotopic+=rod;
 }

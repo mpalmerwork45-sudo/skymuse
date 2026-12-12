@@ -106,3 +106,25 @@ export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):Astr
 }
 
 export { ringBand } from './rings';
+
+/** Directions of the Galactic and ecliptic axes in local east/up/south.
+ * Only Solar System observers share the measured Pioneer 10/11 sky.
+ */
+export interface NightFrame {
+  galactic:[Vec3,Vec3,Vec3];
+  zodiac?:{sun:Vec3;pole:Vec3};
+}
+
+export function nightFrame(w:WorldSpec,a:AstronomyState):NightFrame|undefined {
+  if(!a.hasEphemeris)return;
+  const local=(axis:number[]):Vec3=>[dot(axis as Vec3,a.east),dot(axis as Vec3,a.up),-dot(axis as Vec3,a.north)];
+  const galactic=A.Rotation_GAL_EQJ().rot.map(local) as NightFrame['galactic'];
+  if(w.id!=='earth'&&w.id!=='moon')return {galactic};
+  const sun=direction(a.sunAzDeg,a.sunElevDeg);
+  // In manual mode the chosen Sun may lie off the true ecliptic. Choose
+  // the nearest plane through that Sun and retain the catalogue frame.
+  const north=local(A.Rotation_ECL_EQJ().rot[2]);
+  const v=sub(north,scale(sun,dot(sun,north)));
+  const pole=length(v)>1e-6?unit(v):unit(cross(sun,galactic[2]));
+  return {galactic,zodiac:{sun,pole}};
+}

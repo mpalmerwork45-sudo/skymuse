@@ -46,7 +46,8 @@ export function starAttributes(rows:StarRow[],w:WorldSpec,s:SkyState,a:Astronomy
     // A host's uncertain catalogue parallax must not create a second local sun.
     if(host&&length(sub(old,origin))<Math.max(.02,host.sy_dist*.002))continue;
     const mag=row[7]+5*Math.log10(d/original);
-    if(mag>8.5)continue;
+    // The IPP background includes fainter stars as integrated light.
+    if(t.background?mag>=6.5:mag>8.5)continue;
     addStar(relative,2.54e-6*10**(-.4*mag),row[8]);
   }
   if(host) {const d=length(origin);addStar(scale(origin,-1),2.54e-6*10**(-.4*(4.83+5*Math.log10(d)-5)),.65);}

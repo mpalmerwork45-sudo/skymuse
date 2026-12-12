@@ -15,14 +15,14 @@ export interface ViewState {yawDeg:number;pitchDeg:number;fisheye:boolean;fov:nu
 export interface SkyViewProps {
  world:WorldSpec;sky:SkyState;astronomy:AstronomyState;observation:Observation;
  transport:TransportResult|null;view:ViewState;onViewChange:(view:ViewState)=>void;
- adaptColours?:boolean;
+ sceneCut:number;adaptColours?:boolean;
 }
 export default function SkyView(props:SkyViewProps){
  const mountRef=useRef<HTMLDivElement>(null),live=useRef(props);live.current=props;
  const [error,setError]=useState<string|null>(null);
  const requestFrame=useRef<()=>void>(()=>{});
  useEffect(()=>{requestFrame.current();},[
-  props.transport,props.astronomy,props.sky,props.adaptColours,props.view.fov,
+  props.transport,props.sceneCut,props.astronomy,props.sky,props.adaptColours,props.view.fov,
   props.view.yawDeg,props.view.pitchDeg,props.view.fisheye,props.view.terrain,
  ]);
  useEffect(()=>{
@@ -41,7 +41,7 @@ export default function SkyView(props:SkyViewProps){
   display.uniforms.uScene.value=target.texture;display.uniforms.uStars.value=starTarget.texture;
   let rows:number[][]|null=null,disposed=false,resized=true,catalogueDirty=true;
   let lastTransport:TransportResult|null=null,lastAstro:AstronomyState|null=null,lastView:ViewState|null=null;
-  let gain=1/20000,lastTime=performance.now(),raf=0,first=true;
+  let lastCut=-1,gain=1/20000,lastTime=performance.now(),raf=0,first=true;
   const white=new THREE.Vector3(1,1,1);
   const schedule=()=>{if(!disposed&&!raf)raf=requestAnimationFrame(render);};
   requestFrame.current=schedule;
@@ -101,14 +101,18 @@ export default function SkyView(props:SkyViewProps){
    const wanted=isolated ? .18/Math.max(1e-7,field) : displayGain(response.luminance,p.sky.eyeAdapted);
    // Bright adaptation is fast. Dark adaptation is deliberately slower.
    const tau=wanted<gain ? .7 : 5;
-   if(first||!adapted)gain=wanted;
+   // A world or preset jump opens in its adapted state. Continuous
+   // changes of time or atmosphere retain the adaptation dynamics.
+   const jump=first||lastCut!==p.sceneCut;
+   lastCut=p.sceneCut;
+   if(jump||!adapted)gain=wanted;
    else gain*=Math.exp(Math.log(wanted/gain)*(1-Math.exp(-dt/tau)));
    first=isolated;
    if(Math.abs(gain/wanted-1)<.0002)gain=wanted;
    const illum=t.diffuseRGB.map((value,i)=>value+p.sky.directHorizontalRGB[i]);
    const targetWhite=adaptingWhite(illum);
    const adapting=adapted&&p.adaptColours!==false;
-   if(!adapting||white.distanceToSquared(targetWhite)<1e-7)white.copy(targetWhite);
+   if(jump||!adapting||white.distanceToSquared(targetWhite)<1e-7)white.copy(targetWhite);
    else white.lerp(targetWhite,1-Math.exp(-dt/3));
    display.uniforms.uWhite.value.copy(white);
    display.uniforms.uAdaptation.value=adapting ? .75*cones : 0;
@@ -161,7 +165,7 @@ export default function SkyView(props:SkyViewProps){
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   canvas.addEventListener('lostpointercapture',release);canvas.addEventListener('wheel',wheel,{passive:false});
-  return ()=>{disposed=true;canvas.removeEventListener('webglcontextrestored',resize);cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
+  return ()=>{disposed=true;canvas.removeEventListener('webglcontextrestored',resize);cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uNightSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
  },[]);
  return <div ref={mountRef} className="absolute inset-0 touch-none">{error&&<pre role="alert" className="absolute left-1/2 top-1/2 z-50 max-w-xl -translate-x-1/2 whitespace-pre-wrap bg-black p-4 text-red-300">{error}</pre>}</div>;
 }

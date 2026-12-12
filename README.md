@@ -29,6 +29,8 @@ Try Earth between −6° and −12° to see [twilight from sunlight scattered ac
 
 On Earth or Mars, open **Display → Upper atmosphere**. **Full sky** includes airglow at its physical scale. **Airglow only** boosts exposure and isolates the emission. Try Earth at +45° for oxygen dayglow, −7° for sodium resonance fluorescence in twilight and −25° for nightglow. The **UV / EUV activity** control varies the prompt oxygen component. The visible sodium pump and background nightglow respond separately. [Emission data and limits](docs/sky-realism-audit/README.md#upper-atmosphere-light)
 
+Choose **Milky Way** on Earth for a moonless night over South Australia. Compare it with **Display → Diffuse night sky** switched off. The [Pioneer sky maps](docs/sky-realism-audit/README.md#the-diffuse-night-sky) cover Solar System observers. Earth and the Moon also include zodiacal light.
+
 ## Earth around other stars
 
 Under **Earth**, choose a K5V, M3V, F5V or A5V star. All four comparisons keep Earth's atmosphere and surface and receive the same total stellar irradiance, 80% of Earth's. The F and A stars have larger radii than the Sun and sit farther away at 2.121 and 3.930 AU. The **Physics** readout gives the habitable-zone interval from the climate fit appropriate to each stellar temperature. [Model notes](docs/science-model.md#earth-comparisons-around-other-stars)
@@ -68,4 +70,4 @@ With the dev server running, open `/tests/sky-render.html` for floating-point GP
 - `src/three/skyShader.ts`, `stars.ts`, `display.ts`: physical radiance, angular projection, terrain/bodies, catalogue stars and display adaptation.
 - `src/three/SkyView.tsx`, `src/App.tsx`, `src/ui/controls.tsx`: viewport, asynchronous calculation and controls.
 
-Important remaining limits include achromatic refraction in prescribed profiles, approximate multiple-scattering angles, incomplete distant-host star catalogues, simplified satellite orbits/materials, missing diffuse Milky Way light, approximate horizontal transport in eclipses, and unmeasured atmospheric profiles. See the model specification before interpreting a scene as a quantitative prediction.
+Important remaining limits include achromatic refraction in prescribed profiles, approximate multiple-scattering angles, incomplete distant-host star catalogues, simplified satellite orbits/materials, limited night-sky coverage away from the Solar System, approximate horizontal transport in eclipses, and unmeasured atmospheric profiles. See the model specification before interpreting a scene as a quantitative prediction.

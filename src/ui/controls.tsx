@@ -152,7 +152,7 @@ export function WorldPanel(props: { worldId: string; customWorld?: WorldSpec; on
 }
 
 
-export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)=>void;adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
+export function DisplayPanel(p:{nightAvailable:boolean;onBackground:(value:boolean)=>void;onGlow:(mode:GlowMode)=>void;onUv:(scale:number)=>void;adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
  const s=p.sky,model=glowModel(p.world),only=s.airglow==='only';
  return <Panel title="ATMOSPHERE & DISPLAY" className="max-h-full w-[min(18rem,94vw)] overflow-y-auto md:w-64">
   {!only&&<><div className="mb-2 flex gap-1">{[[true,'Adapted display'],[false,'Fixed camera']].map(([value,label])=><button key={String(label)} className={`rounded px-2 py-1 text-xs ${p.eye===value?'bg-amber-400/20 text-amber-100':'text-neutral-400'}`} onClick={()=>p.onEye(value as boolean)}>{label}</button>)}</div>
@@ -181,6 +181,7 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
     {only&&<p className="text-[10px] text-amber-100">{!p.calculating&&!s.airglowLux?'No emission in this view.':'Enhanced exposure and colour show the emission alone.'}</p>}
    </>}
   </fieldset>}
+  {p.nightAvailable&&!only&&<Toggle label="Diffuse night sky" checked={!!s.nightFrame} onChange={p.onBackground}/>}
   <Toggle label="180° equidistant fisheye" checked={p.fisheye} onChange={p.onFisheye}/>
   <Toggle label="Illustrative terrain" checked={p.terrain} onChange={p.onTerrain}/>
   <button className="mt-2 w-full border-t border-white/10 pt-2 text-left text-xs" aria-expanded={p.teleOpen} onClick={p.onTele}>Physics {p.teleOpen?'−':'+'}</button>
@@ -197,6 +198,7 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
    ...(s.starTransmission<.99999?[['Visible photospheric light', (s.starTransmission*100).toFixed(3)+'%']]:[]),
    ['Reflected body direct',`${s.secondaryDirectLux.toPrecision(3)} lx`],
    ...(model ? [['Airglow horizontal',`${Number((1000*(s.airglowLux??0)).toPrecision(3))} mlx`]] : []),
+   ...(s.nightFrame&&!only?[['Diffuse night sky',s.backgroundLux===undefined?'Unavailable':Number((1000*s.backgroundLux).toPrecision(3))+' mlx']]:[]),
    ['Diffuse horizontal',`${s.diffuseLux.toPrecision(3)} lx`],['Total horizontal',`${s.lux.toPrecision(4)} lx`],
    ['Stellar diameter',`${s.starAngularDeg.toFixed(3)}°`],
    ['Star true / apparent elevation',`${s.sunElevDeg.toFixed(2)}° / ${s.sunApparentElevDeg===null?'centre occluded':s.sunApparentElevDeg.toFixed(2)+'°'}`],
@@ -204,10 +206,10 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
     ['Goldilocks zone',`${p.world.habitableZone.innerAU.toFixed(3)}–${p.world.habitableZone.outerAU.toFixed(3)} AU`],
     ['Energy vs Earth',`${(s.fluxRel * 100).toFixed(0)}%`],
    ] : []),
-  ].map(([name,value])=><div className="flex justify-between gap-2" key={name}><dt className="text-neutral-400">{name}</dt><dd className="max-w-[62%] text-right font-mono text-neutral-200">{p.calculating&&['Airglow horizontal','Diffuse horizontal','Total horizontal'].includes(name)?'…':value}</dd></div>)}</dl>}
+  ].map(([name,value])=><div className="flex justify-between gap-2" key={name}><dt className="text-neutral-400">{name}</dt><dd className="max-w-[62%] text-right font-mono text-neutral-200">{p.calculating&&['Airglow horizontal','Diffuse night sky','Diffuse horizontal','Total horizontal'].includes(name)?'…':value}</dd></div>)}</dl>}
   <details className="mt-3 text-[10px] text-neutral-400"><summary className="cursor-pointer text-amber-100">Evidence and model limits</summary>
    <p className="my-2 text-neutral-200">{p.world.provenance.status}</p><p>{p.world.provenance.assumptions}</p>
-   <p className="my-2">The model uses 48 spectral bands, spherical primary-ray refraction, single scattering and a 16-stream approximation for multiple scattering. Refraction uses a single reference wavelength and prescribed density profiles. Stellar catalogue is incomplete, especially from distant systems. Earth and Mars airglow use reference layers. Stellar UV activity, diffuse Milky Way light and local weather are unknown.</p>
+   <p className="my-2">The model uses 48 spectral bands, spherical primary-ray refraction, single scattering and a 16-stream approximation for multiple scattering. Refraction uses a single reference wavelength and prescribed density profiles. Stellar catalogue is incomplete, especially from distant systems. Earth and Mars airglow use reference layers. The diffuse night sky uses Pioneer measurements for Solar System observers, with zodiacal light near Earth. Local weather and stellar UV activity are uncertain.</p>
    {s.starTransmission<.99999&&<p className="my-2 text-amber-100">Spherical lunar limbs and approximate scattering across the shadow limit eclipse timing and sky brightness.</p>}
    {p.world.provenance.sources.map(source=><a key={source.url} className="my-1 block underline" href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}
    <a className="my-2 block underline text-amber-100" href={modelNotesUrl} target="_blank" rel="noreferrer">Full model notes, sources and limitations</a>

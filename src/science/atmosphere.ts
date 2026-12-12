@@ -1,4 +1,5 @@
 /** Spectral optical depths and physical stellar boundary conditions. */
+import type { NightFrame } from './astronomy';
 import type { WorldSpec } from './worlds';
 import { rayleighMixture } from './rayleigh';
 import { makeLineAbsorption, lineDepth, type LineAbsorption } from './absorption';
@@ -23,6 +24,7 @@ export interface SkyOptions {
   airglow?: GlowMode;
   /** High-energy excitation per unit bolometric flux, relative to the solar reference. */
   uvScale?: number;
+  nightFrame?: NightFrame;
 }
 export interface Optics {
   lines: LineAbsorption;
@@ -46,6 +48,7 @@ export interface SkyState extends SkyOptions {
   sunApparentElevDeg:number|null;
   lights:DirectLight[]; secondaryDirectLux:number;
   airglowLux?:number;
+  backgroundLux?:number;
   solarLimb:boolean;
   /** Photopic fraction reaching the top of the local atmosphere. */
   starTransmission:number;
