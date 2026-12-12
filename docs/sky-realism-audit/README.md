@@ -143,6 +143,17 @@ We compared the same fixed Earth preset with photopic measurements from 30 m abo
 
 The low view can still differ by a factor of two or more. At −15° the model is too dark in all four sampled directions. These atmospheric values exclude the star catalogue, zodiacal light, unresolved Galactic light and artificial light. Nightglow itself varies. Twilight is particularly sensitive to aerosols, the density and ozone profiles, and multiple scattering in the shadow. The model is scalar, with no polarization. Run `node docs/sky-realism-audit/check-twilight.mjs` for all four directions and the corresponding horizontal illuminance.
 
+### What changes with the celestial background
+
+The observations span January to March 1951 in rural Maryland. The individual dates and sky coordinates are not specified for each averaged value. To separate the effect of the diffuse background from the atmospheric errors, we used the evening of the first day of each month at 39° N, 77° W. We solved for each solar depression and checked that the Moon was below the horizon. The Sun stays at 1 AU in both runs. Only the reference directions of the Milky Way and zodiacal light change between evenings. Run `node docs/sky-realism-audit/check-twilight.mjs --background` to reproduce the test.
+
+| Sun | Measured zenith | With diffuse background | Measured low view | With diffuse background |
+| ---: | ---: | ---: | ---: | ---: |
+| −12° | 0.00129 | 0.00138–0.00148 | 0.0161 | 0.0146–0.0149 |
+| −15° | 0.000431 | 0.000358–0.000437 | 0.00226 | 0.00136–0.00159 |
+
+The background brings the −15° zenith much closer to the measurements. In the direction of sunset, the low sky still appears about 30–40% too dark at −15°. This is a sensitivity check. The range spans three illustrative dates and does not describe every possible sky or establish the exact observing conditions.
+
 ### Spherical calculation
 
 For clear, thin atmospheres the indirect field depends on altitude and local stellar elevation. At 17 heights, Gauss–Legendre rays sample the ground, grazing shell and upper hemisphere. Direct illumination uses refracted stellar columns, spherical shadow geometry, the molecular and particle phase functions, and a separate Lambertian boundary. The angular mean is propagated between locations by successive orders. The ground receives a separate cosine-weighted flux. The camera's second molecular scattering uses the trace-free second moment of the once-scattered field. The remaining diffuse exchanges assume isotropic emission and use angular displacements evaluated at the terminator. Finite disc broadening preserves the variance of the projected stellar elevation.

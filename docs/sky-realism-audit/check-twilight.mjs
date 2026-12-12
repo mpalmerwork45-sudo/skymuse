@@ -22,3 +22,29 @@ for(const [sunElevDeg,...values] of scans) {
  console.log(JSON.stringify({sunElevDeg,lux:t.lux,measured,simulated,relativePercent},
    (k,v)=>typeof v==='number'?+v.toPrecision(5):v));
 }
+
+// The paper gives the season and state, without dates for individual
+// pointings. Estimate the effect of the diffuse extraterrestrial background
+// on the two faintest rows for three representative moonless evenings.
+// Hold the orbit at 1 AU, as above, to isolate the background contribution.
+if(process.argv.includes('--background')){
+ for(const month of [0,1,2])for(const sunElevDeg of [-12,-15]){
+   let lo=Date.UTC(1951,month,1,21),hi=lo+5*3600000;
+   const observe=ms=>m.observe(earth,{mode:'ephemeris',latitude:39,longitude:-77,date:new Date(ms).toISOString()});
+   for(let i=0;i<25;i++){
+     const mid=(lo+hi)/2;
+     if(observe(mid).sunElevDeg>sunElevDeg)lo=mid;else hi=mid;
+   }
+   const date=new Date(hi).toISOString(),a=observe(hi);
+   if(m.azElev(a.bodies[0].position)[1]>=0)throw Error('Moon above the horizon on '+date);
+   const t=m.computeTransport(earth,{...options,sunElevDeg,sunAzDeg:a.sunAzDeg,nightFrame:m.nightFrame(earth,a)},quality);
+   const {width,height,pixels}=t.background;
+   // Scattered background is already in the angular sky. Add only the
+   // transmitted directional map at the sunset azimuth and 10° elevation.
+   const x=a.sunAzDeg/360*(width-1),i=Math.floor(x),y=(height-1)*10/90;
+   const sky=k=>m.luminance(pixels.subarray(4*(y*width+k),4*(y*width+k)+3));
+   const low=m.luminance(t.radiance.subarray(4*15*t.width,4*15*t.width+3))+sky(i)*(1-x+i)+sky(i+1)*(x-i);
+   const zenith=m.xyz(t.zenithSpectrum)[1];
+   console.log(JSON.stringify({date,sunElevDeg,zenith,low,backgroundLux:t.background.lux}));
+ }
+}
