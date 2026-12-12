@@ -5,7 +5,7 @@
  * - Solar System pressures, gravities, molar masses: NASA planetary fact sheets.
  * - Scale heights: H = R*T/(M*g); values below are the canonical quoted H.
  * - Gas-giant entries are evaluated at the 1-bar upper-troposphere level.
- * - Rayleigh cross-sections are relative to N2 at 550 nm (CO2 ~= 2.3x N2).
+ * - Rayleigh scattering is evaluated per molecule and wavelength in rayleigh.ts.
  * - Aerosol `density` is the vertical Mie optical depth at 550 nm (clear-day baseline).
  */
 import { conservativeHabitableZone, type HabitableZone } from './habitableZone';

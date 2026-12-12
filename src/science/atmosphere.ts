@@ -1,5 +1,6 @@
 /** Spectral optical depths and physical stellar boundary conditions. */
 import type { WorldSpec } from './worlds';
+import { rayleighMixture } from './rayleigh';
 import { METHANE } from './data/methane';
 import { AU_KM, SUN_KM, NM, OZONE, BANDS, stellarSpectrum, stellarLuminosity, rgb, xyz, type Vec3 } from './spectrum';
 import { observerRayLookup, direction, stellarDisc, DEG, type Column, type RefractionView } from './geometry';
@@ -19,6 +20,7 @@ export interface Optics {
   extinction: Float64Array[];
   rayleigh: Float64Array; aerosol: Float64Array; cloud: Float64Array;
   aerosolG: Float64Array;
+  rayleighIsotropic: Float64Array;
 }
 export interface SkyState extends SkyOptions {
   tauR:ChannelSet; tauM:ChannelSet; tauA:ChannelSet; tauT:ChannelSet;
@@ -35,21 +37,23 @@ export interface SkyState extends SkyOptions {
   lights:DirectLight[]; secondaryDirectLux:number;
 }
 export interface DirectLight extends IncidentLight {directSpectrum:Float64Array;directLux:number;}
-const XSEC: Record<string,number>={n2:1,o2:.9,ar:.85,co2:2.3,h2:.18,he:.035,ch4:1.6,h2o:.65,so2:3.2};
+const AT_550 = NM.indexOf(550);
+const standardAir = rayleighMixture({n2: .78, o2: .21, ar: .01},
+  molecularColumn({pressureBar: 1.01325, gravityMs2: 9.81, molarMass: 28.97})).rayleigh[AT_550];
+
+/** Rayleigh optical depth at 550 nm relative to dry standard air. */
 export function columnFactor(w:WorldSpec):number {
-  let mix=0,total=0;
-  for(const [gas,f] of Object.entries(w.gases)) {mix+=(f??0)*(XSEC[gas]??0);total+=f??0;}
-  return total>0 ? (w.pressureBar/1.01325)*(28.97/w.molarMass)*(9.81/w.gravityMs2)*mix/total/(.78+.21*.9+.01*.85):0;
+  return rayleighMixture(w.gases, molecularColumn(w)).rayleigh[AT_550] / standardAir;
 }
 export function wavelengthValue(values:Vec3,nm:number):number {
   return nm<550 ? values[2]+(values[1]-values[2])*Math.max(0,(nm-440)/110)
     :values[1]+(values[0]-values[1])*Math.min(1,(nm-550)/130);
 }
-export function molecularColumn(w:WorldSpec):number {
+export function molecularColumn(w:Pick<WorldSpec, 'pressureBar' | 'gravityMs2' | 'molarMass'>):number {
   return w.pressureBar*1e5/w.gravityMs2/(w.molarMass*1e-3)*6.02214076e23;
 }
 export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
-  const rayleigh=Float64Array.from(NM,nm=>.099*columnFactor(w)*(550/nm)**4);
+  const {rayleigh, isotropic: rayleighIsotropic} = rayleighMixture(w.gases, molecularColumn(w));
   const mixTotal=Object.values(w.gases).reduce((a,b)=>a+(b??0),0);
   const ch4Column=molecularColumn(w)*(w.gases.ch4??0)/Math.max(mixTotal,1e-20);
   // Do not extrapolate the cold-gas fit outside its measured temperature range.
@@ -61,7 +65,7 @@ export function makeOptics(w:WorldSpec,o:SkyOptions):Optics {
       w.aerosol.density*o.aerosolScale*(550/nm)**w.aerosol.angstrom,
       o.absorptionOn?w.ozoneDU*2.687e20*OZONE[i]:0,w.clouds.opticalDepth);
   });
-  return {extinction,rayleigh,
+  return {extinction,rayleigh,rayleighIsotropic,
     aerosol:Float64Array.from(NM,(nm,i)=>extinction[i][1]*Math.max(0,Math.min(1,w.aerosol.albedo*wavelengthValue(w.aerosol.tint,nm)))),
     cloud:Float64Array.from(NM,()=>w.clouds.opticalDepth*w.clouds.singleScatteringAlbedo),
     aerosolG:Float64Array.from(NM,nm=>w.aerosol.gRGB?wavelengthValue(w.aerosol.gRGB,nm):w.aerosol.g)};
@@ -96,7 +100,7 @@ export function computeSky(w:WorldSpec,o:SkyOptions):SkyState {
   const tauT=select(i=>optics.extinction[i].reduce((a,b)=>a+b,0));
   const fluxWm2=1361*stellarLuminosity(w.star)/w.distanceAU**2,directLux=xyz(directSpectrum)[1];
   return {...o,optics,spectrum,discRadiance,directSpectrum,tauR,tauM,tauA,tauT,
-    columnFactor:columnFactor(w),fluxWm2,fluxRel:fluxWm2/1361,starAngularDeg:2*radius/DEG,
+    columnFactor:optics.rayleigh[AT_550]/standardAir,fluxWm2,fluxRel:fluxWm2/1361,starAngularDeg:2*radius/DEG,
     directNormalRGB:rgb(normal),directHorizontalRGB:rgb(directSpectrum),starColor:rgb(spectrum),
     lux:directLux,directLux,diffuseLux:0,adaptGain:1,exposureFinal:o.exposure,
     refraction:observer.view,lights,secondaryDirectLux:lights.slice(1).reduce((sum,l)=>sum+l.directLux,0),

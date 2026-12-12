@@ -35,12 +35,32 @@ test('CIE/Planck luminous efficacy matches independent 1 nm integration referenc
   relative(eff,ref,.004);
  }
 });
-test('hydrostatic molecular column and wavelength law',()=>{
+test('hydrostatic column, molecular dispersion and dry-air Rayleigh optical depths',()=>{
  const w={...earth,pressureBar:1.01325};
- close(m.columnFactor(w),1);close(sky(w).tauR.g,.099);
+ close(m.columnFactor(w),1);
+ // Independent Bird & Riordan clear-air optical depth (wavelength in micrometres).
+ for(const [band,um] of [['r',.68],['g',.55],['b',.44]]){
+  const reference=1/(um**4*(115.6406-1.3366/um**2));
+  relative(sky(w).tauR[band],reference,.02);
+ }
  close(m.columnFactor({...w,pressureBar:2.0265}),2);
  close(m.columnFactor({...w,gravityMs2:19.62}),.5);
- relative(sky(w).tauR.b/sky(w).tauR.r,(680/440)**4,1e-12);
+ assert.ok(sky(w).tauR.b/sky(w).tauR.r > (680/440)**4);
+});
+test('gas cross sections and depolarization agree with laboratory references',()=>{
+ // Refractive-index estimates in Sneep & Ubachs (2005), Table 2, 532.2 nm.
+ for(const [gas,reference] of [['n2',5.30],['ar',4.56],['co2',13.29]]){
+  const model=m.molecularScattering(gas,532.2);
+  relative(model.crossSection,reference*1e-31,.005);
+  assert.ok(model.isotropic>=0 && model.isotropic<1);
+ }
+ const nitrogen=m.rayleighMixture({n2:1},2e29),carbon=m.rayleighMixture({co2:1},2e29);
+ const mix=m.rayleighMixture({n2:3,co2:1},2e29);
+ for(let i=0;i<m.BANDS;i++){
+  close(mix.rayleigh[i],.75*nitrogen.rayleigh[i]+.25*carbon.rayleigh[i],1e-14);
+  assert.ok(mix.isotropic[i]>nitrogen.isotropic[i] && mix.isotropic[i]<carbon.isotropic[i]);
+ }
+ assert.equal(m.molecularScattering('ar',550).isotropic,0);
 });
 test('300 DU ozone has measured Chappuis ordering and magnitude',()=>{
  const s=sky(earth);close(s.tauA.r,.009745752,1e-7);close(s.tauA.g,.0282135,1e-6);
@@ -81,6 +101,9 @@ test('Rayleigh and Henyey–Greenstein phase functions integrate to one over sol
  const n=20000;
  const integral=fn=>{let sum=0;for(let j=0;j<n;j++)sum+=fn(-1+(j+.5)*2/n)*4*Math.PI/n;return sum;};
  close(integral(m.phaseR),1,1e-6);
+ const iso=m.makeOptics(earth,options).rayleighIsotropic[19];
+ close(integral(mu=>m.phaseR(mu,iso)),1,1e-6);
+ assert.ok(m.phaseR(0,iso)>m.phaseR(0) && m.phaseR(1,iso)<m.phaseR(1));
  for(const g of [-.5,0,.65,.85])close(integral(mu=>m.phaseHG(mu,g)),1,1e-5);
 });
 test('adding solver sums interlayer reflection and ground feedback without energy creation',()=>{

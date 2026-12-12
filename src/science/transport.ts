@@ -6,7 +6,8 @@ import { lowerIndex } from './sampling';
 import { emittingLayer, solveLayers } from './twoStream';
 import { refractiveIndex } from './refraction';
 
-export const phaseR=(cos:number)=>3*(1+cos*cos)/(16*Math.PI);
+export const phaseR = (cos: number, isotropic = 0) =>
+  ((1 - isotropic) * 3 * (1 + cos*cos) + 4 * isotropic) / (16 * Math.PI);
 export const phaseHG=(cos:number,g:number)=>(1-g*g)/(4*Math.PI*(1+g*g-2*g*cos)**1.5);
 export interface TransportResult {
   width:number; height:number; radiance:Float32Array; columns:Float32Array;
@@ -129,7 +130,8 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
           let single=0;
           for(let k=0;k<cap.length;k++) {
             const light=sunlight[k];if(!light) continue;
-            const phase=tr*phases[k].r+tm*phaseHG(phases[k].mu,s.optics.aerosolG[i])+tc*phaseHG(phases[k].mu,w.clouds.g);
+            const molecularPhase = phases[k].r + s.optics.rayleighIsotropic[i] * (1 / (4 * Math.PI) - phases[k].r);
+            const phase=tr*molecularPhase+tm*phaseHG(phases[k].mu,s.optics.aerosolG[i])+tc*phaseHG(phases[k].mu,w.clouds.g);
             single+=s.spectrum[i]*cap[k].weight*light.focusing*Math.exp(-opticalDepth(s.optics,i,light.columns))*phase;
           }
           const up=profile.up[i][at]*(1-f)+profile.up[i][at+1]*f;

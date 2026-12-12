@@ -96,7 +96,7 @@ test('gas composition consistently changes molecular mass, density, scale height
   relative(carbon.molarMass, 44.0095);
   relative(carbon.densityKgM3 / nitrogen.densityKgM3, 44.0095 / 28.0134);
   relative(carbon.scaleHeightKm / nitrogen.scaleHeightKm, 28.0134 / 44.0095);
-  relative(m.computeSky(carbon.world, options).tauR.g / m.computeSky(nitrogen.world, options).tauR.g, 1.464, .001);
+  relative(m.computeSky(carbon.world, options).tauR.g / m.computeSky(nitrogen.world, options).tauR.g, 1.598, .002);
 });
 
 test('custom stars use their own spectrum even if a user names one Sol', () => {

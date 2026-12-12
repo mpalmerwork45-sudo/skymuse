@@ -118,7 +118,9 @@ test('zenith sky preserves each incident stellar spectrum in the thin Rayleigh l
     const vertical=Math.exp(-.0017/earth.scaleHeightKm)-Math.exp(-12);
     const expected=model.rgb(sky.spectrum.map((e,i)=>{
       const tau=vertical*sky.optics.rayleigh[i];
-      return e*(3/(8*Math.PI))*tau*Math.exp(-tau);
+      // The molecular phase function mixes isotropic and dipole terms.
+      const forward=(3-sky.optics.rayleighIsotropic[i])/(8*Math.PI);
+      return e*forward*tau*Math.exp(-tau);
     }));
     const zenith=4*quality.width*(quality.height-1);
     for(let c=0;c<3;c++)close(output.radiance[zenith+c]/expected[c],1,.003);
