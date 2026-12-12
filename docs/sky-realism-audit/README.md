@@ -94,3 +94,7 @@ We compared the complete spectral renderer against [PythonicDISORT](https://doi.
 | Radiance at six elevations and ten azimuths in five atmospheres | 300 | 0.665% | 2.646% |
 
 Run `node docs/sky-realism-audit/check-disort.mjs` for the end-to-end comparison. The independent reference tables can be regenerated with `python3 docs/sky-realism-audit/build-disort.py` using NumPy and PythonicDISORT 2.0.1. The ordinary tests also check the layer solver directly. These controlled results describe numerical accuracy under matched assumptions. They cannot establish an exoplanet's chemistry, cloud structure or actual appearance.
+
+### Clear-sky field comparison
+
+The [Cornell comparison](../stellar-sky-audit/measured-zenith.md) exercises actual measured spectra. The zenith luminance errors in three clear skies were +16.1%, −11.9% and −0.9%. The largest error in azimuth-averaged radiance at 33.75° elevation was +26.8% with a low Sun. The fixed atmosphere, local ground cover, angular sampling and measurement times matter. The linked comparison includes sensitivity checks for aerosol amount and visible surface reflectance.

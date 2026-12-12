@@ -8,7 +8,11 @@ import { join } from 'node:path';
 import { scienceModule } from '../../tests/module.mjs';
 
 const model = await scienceModule();
-const earth = model.WORLDS.find(world => world.id === 'earth');
+const earth = { ...model.WORLDS.find(world => world.id === 'earth') };
+const aerosolScale = Number(process.env.HAZE_SCALE ?? 1);
+earth.groundAlbedo = Number(process.env.SURFACE_REFLECTANCE ?? earth.groundAlbedo);
+if (!(earth.groundAlbedo >= 0 && earth.groundAlbedo <= 1 && Number.isFinite(aerosolScale) && aerosolScale >= 0))
+  throw new Error('Expected surface reflectance in [0, 1] and nonnegative haze scale.');
 const cache = process.argv[2] ?? join(tmpdir(), 'skymuse-measured-zenith');
 mkdirSync(cache, { recursive: true });
 
@@ -69,7 +73,7 @@ for (const [day, time, digest] of scans) {
   const date = `${day}T${time.replaceAll('.', ':')}-04:00`;
   const sun = model.observe(earth, { latitude: 42.443449, longitude: -76.481962, date, mode: 'ephemeris' });
   const sky = model.computeTransport({ ...earth, distanceAU: sun.distanceAU }, {
-    sunElevDeg: sun.sunElevDeg, sunAzDeg: sun.sunAzDeg, aerosolScale: 1, absorptionOn: true, eyeAdapted: false, exposure: 1,
+    sunElevDeg: sun.sunElevDeg, sunAzDeg: sun.sunAzDeg, aerosolScale, absorptionOn: true, eyeAdapted: false, exposure: 1,
   });
   const ring = [0, 0, 0];
   for (let i = 0; i < 24; i++) {

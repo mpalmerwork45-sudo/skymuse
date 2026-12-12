@@ -110,7 +110,9 @@ const PRESETS: Preset[] = [
     star: SOL, distanceAU: 1, pressureBar: 1.013, scaleHeightKm: 8.4, gravityMs2: 9.81, molarMass: 28.97,
     gases: { n2: 0.78, o2: 0.21, ar: 0.01 },
     aerosol: { name: 'Background sulfate + water', density: 0.06, g: 0.65, albedo: 0.95, angstrom: 1.3, tint: [1, 0.98, 0.95] },
-    ozoneDU: 300, surfaceColor: '#55603f', groundAlbedo: 0.3, horizonDiffuse: false,
+    // Local visible reflectance for mixed vegetation and soil. Planetary
+    // Bond albedo also includes cloud and atmospheric reflection.
+    ozoneDU: 300, surfaceColor: '#55603f', groundAlbedo: 0.12, horizonDiffuse: false,
   },
   {
     id: 'mars', name: 'Mars', group: 'Solar System',

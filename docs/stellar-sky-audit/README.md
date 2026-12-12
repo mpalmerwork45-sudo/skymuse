@@ -1,5 +1,7 @@
 # How the host star changes an Earth sky
 
+> This report records the earlier stellar audit. See the [updated measured skies](measured-zenith.md) and [current transport and absorption benchmarks](../sky-realism-audit/README.md) for subsequent results.
+
 The opening view makes different hosts look surprisingly alike. It faces the star at a geometric elevation of 2°, where the long atmospheric path removes much of the blue from the direct beam. The display then adapts to the brightness and colour of each scene and compresses bright highlights into the screen's range. There was also a physical bias. The previous stellar blackbodies supplied too much visible light for the M3V comparison and too little for the A5V comparison.
 
 ## The same Earth under five stars
@@ -36,7 +38,7 @@ The stellar inputs are representative model photospheres. The stellar grid and r
 
 ## Terrestrial reference checks
 
-Kider and colleagues measured directional sky spectra at Cornell University. For each scan, the simulator used the stock Earth atmosphere and the solar position and distance at the recorded time. The comparison covers the zenith and the average of 24 directions at 33.75° elevation. The modeled zenith was less blue than the observations in all three scans. In the lowest-Sun case, measured CIE (x, y) was (0.2431, 0.2537) and the model gave (0.2560, 0.2672). The ring average agreed most closely at a solar elevation of 41° and was 25% too bright under the highest Sun. The preset uses sea-level pressure and prescribed aerosol and surface properties. The field scan takes about three minutes. [Field comparison and reproduction instructions](measured-zenith.md) · [Original measurements](https://github.com/spectralskylight/sky-measurements-2014)
+Kider and colleagues measured directional sky spectra at Cornell University. For each scan, the simulator used the stock Earth atmosphere and the solar position and distance at the recorded time. The comparison covers the zenith and the average of 24 directions at 33.75° elevation. The modeled zenith was less blue than the observations in all three scans. In the lowest-Sun case, measured CIE (x, y) was (0.2431, 0.2537) and the model gave (0.2560, 0.2672). The ring average agreed most closely at a solar elevation of 41° and was 25% too bright under the highest Sun. The preset uses sea-level pressure and prescribed aerosol and surface properties. The field scan takes about three minutes. [Latest field comparison and reproduction instructions](measured-zenith.md) · [Original measurements](https://github.com/spectralskylight/sky-measurements-2014)
 
 | Solar elevation | Zenith, measured / modeled (cd/m²) | Difference | Ring mean, measured / modeled (cd/m²) | Difference |
 |---|---:|---:|---:|---:|
