@@ -1,6 +1,6 @@
 # Skymuse — Planetary Sky Simulator
 
-Explore 27 planetary, lunar, exoplanet and fictional skies using spectral atmospheric transport, a catalogue starfield and physical viewing geometry.
+Explore 34 planetary, lunar, exoplanet and fictional skies using spectral atmospheric transport, a catalogue starfield and physical viewing geometry.
 
 The current model integrates 48 visible wavelength bands using CIE colour matching functions. It combines spherical atmospheric refraction and single scattering, approximate hemispheric multiple scattering, finite stellar discs, reflected companion illumination, measured methane/ozone absorption data, a reflecting lower boundary, and one photometric display pipeline. Real-world weather and exoplanet atmospheres are generally assumed. “Adapted display” is an SDR viewing approximation, not a calibrated reproduction of human vision.
 
@@ -24,6 +24,12 @@ Illuminated moons and parent planets also light the sky and ground. Their contri
 Under **Earth**, choose a K5V, M3V, F5V or A5V star. All four comparisons keep Earth's atmosphere and surface and receive the same total stellar irradiance, 80% of Earth's. The F and A stars have larger radii than the Sun and sit farther away at 2.121 and 3.930 AU. The **Physics** readout gives the habitable-zone interval from the climate fit appropriate to each stellar temperature. [Model notes](docs/science-model.md#earth-comparisons-around-other-stars)
 
 To see the colour differences in the simulator, set **Stellar elevation** to 45° and look a quarter turn away from the star. In **Display**, turn off **Adapt white balance to star** to compare the skies against a common white. Choose **Fixed camera** to hold exposure constant as well.
+
+## Possible worlds
+
+The **Possible worlds** group includes a dry super-Earth, a warm sub-Neptune, an organic haze world, a snowball, a steam world, an oxygen remnant and a clear ammonia world. **Display → Evidence and model limits** gives each scenario's assumptions and scientific motivation. The super-Earth and sub-Neptune size classes are common in Kepler surveys. The frequency of these specific atmospheric states is unknown.
+
+**Clear ammonia world** orbits a representative M3 dwarf at 0.186 AU. The preset assumes recent volatile release, little liquid water and low UV activity. At 255 K the surface NH₃ partial pressure of 0.192 bar is well below saturation. A faint high cloud layer is prescribed. **Customise** shows a local saturation check when you vary the ammonia mixture. [Scenario details](docs/science-model.md#possible-worlds)
 
 ## Custom worlds
 

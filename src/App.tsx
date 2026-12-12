@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import SkyView,{type ViewState} from './three/SkyView';
 import {WORLDS} from './science/worlds';
 import {computeSky} from './science/atmosphere';
-import {observe,type Observation} from './science/astronomy';
+import {hasPlanetaryEphemeris,observe,type Observation} from './science/astronomy';
 import {useTransport} from './science/useTransport';
 import {companionIlluminants} from './science/lighting';
 import {DisplayPanel,Hud,Slider,WorldPanel} from './ui/controls';
@@ -38,7 +38,12 @@ export default function App(){
  const renderedScene=!transport.current&&transport.completed?transport.completed.scene:{astronomy,observation};
  const sky=useMemo(()=>({...state,lux:transport.result?.lux??state.lux,diffuseLux:transport.result?.diffuseLux??0}),[state,transport.result]);
  useEffect(()=>{if(!play||observation.mode!=='ephemeris')return;const id=setInterval(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+600000).toISOString()})),3000);return()=>clearInterval(id);},[play,observation.mode]);
- const selectWorld=(id:string)=>{setWorldId(id);setPlay(false);setView({...DEFAULT_VIEW});if(id==='saturn')setObservation(o=>({...o,latitude:20}));if(id===CUSTOM_WORLD_ID||WORLDS.find(w=>w.id===id)?.star.name!=='Sol')setObservation(o=>({...o,mode:'manual'}));};
+ const selectWorld=(id:string)=>{
+  setWorldId(id);setPlay(false);setView({...DEFAULT_VIEW});
+  const selected=id===CUSTOM_WORLD_ID?customWorld:WORLDS.find(w=>w.id===id);
+  if(id==='saturn')setObservation(o=>({...o,latitude:20}));
+  if(!selected||!hasPlanetaryEphemeris(selected))setObservation(o=>({...o,mode:'manual'}));
+ };
  const applyCustomWorld=(draft:CustomWorldDraft)=>{
   if(!resolveCustomWorld(draft).world)return;
   setCustomDraft(draft);setWorldId(CUSTOM_WORLD_ID);setPlay(false);

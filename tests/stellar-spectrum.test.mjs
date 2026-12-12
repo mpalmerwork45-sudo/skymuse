@@ -9,7 +9,7 @@ const earth = m.WORLDS.find(world => world.id === 'earth');
 
 test('band-averaged PHOENIX templates reproduce full-resolution source photometry', () => {
   const hosts = m.WORLDS.filter(world => world.star.spectrum === 'phoenix');
-  assert.equal(hosts.length, Object.keys(reference.models).length);
+  assert.deepEqual(new Set(hosts.map(w => String(w.star.tempK))), new Set(Object.keys(reference.models)));
   for (const {star} of hosts) {
     // At sqrt(L/Lsun) AU every host delivers 1361 bolometric W/m².
     const orbit = Math.sqrt(m.stellarLuminosity(star));

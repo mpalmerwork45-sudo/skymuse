@@ -44,6 +44,10 @@ function planetFrame(body:A.Body,date:Date,lat:number,lon:number) {
 }
 const COLOURS:Record<string,string>={Earth:'#9bb7c9',Moon:'#bbbbbb',Io:'#e9d194',Europa:'#d4cdc1',Ganymede:'#c0b6a6',Callisto:'#a39788',Titan:'#c9a879',Rhea:'#dddddd',Triton:'#cfcbc9',Charon:'#a6a4a2',Saturn:'#dac69d',Neptune:'#94bdc6',Phobos:'#928273',Deimos:'#928273'};
 
+export function hasPlanetaryEphemeris(w: WorldSpec): boolean {
+  return w.star.name === 'Sol' && (BODY[w.id] !== undefined || w.id === 'titan' || w.id === 'triton');
+}
+
 export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):AstronomyState {
   const date=new Date(o.date),isMoon=['titan','triton'].includes(w.id);
   const b=BODY[w.id]??(w.id==='titan'?A.Body.Saturn:w.id==='triton'?A.Body.Neptune:A.Body.Earth);
@@ -56,7 +60,7 @@ export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):Astr
     const rot=add(scale(prime,Math.cos(o.longitude*DEG)),scale(east,Math.sin(o.longitude*DEG)));
     frame={pole,east:unit(cross(pole,rot)),up:add(scale(rot,Math.cos(o.latitude*DEG)),scale(pole,Math.sin(o.latitude*DEG))),north:add(scale(rot,-Math.sin(o.latitude*DEG)),scale(pole,Math.cos(o.latitude*DEG)))};
   }
-  const hasEphemeris=w.star.name==='Sol'&&(BODY[w.id]!==undefined||isMoon);
+  const hasEphemeris=hasPlanetaryEphemeris(w);
   if(!hasEphemeris) {
     // Authored observer frame for exoplanets; sky is relocated in 3-D separately.
     frame=planetFrame(A.Body.Earth,date,o.latitude,o.longitude);

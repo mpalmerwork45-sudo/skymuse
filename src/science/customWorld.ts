@@ -1,24 +1,11 @@
 import { WORLDS, type GasMix, type StarSpec, type WorldSpec } from './worlds';
 import { AU_KM, SUN_KM, stellarLuminosity } from './spectrum';
 import { gasLorentzFactor } from './refraction';
+import { GAS_CONSTANT, GAS_SPECIES, mixtureMolarMass, type GasKey } from './gases';
+export { GAS_CONSTANT, GAS_SPECIES, mixtureMolarMass, type GasKey } from './gases';
 
 export const CUSTOM_WORLD_ID = 'custom';
 export const CUSTOM_STORAGE_KEY = 'skymuse.custom-world.v1';
-export const GAS_CONSTANT = 8.314462618;
-
-/** Conventional molecular masses, g/mol; NIST Chemistry WebBook, SRD 69. */
-export const GAS_SPECIES = [
-  { key: 'n2', label: 'Nitrogen (N₂)', molarMass: 28.0134 },
-  { key: 'o2', label: 'Oxygen (O₂)', molarMass: 31.9988 },
-  { key: 'ar', label: 'Argon (Ar)', molarMass: 39.948 },
-  { key: 'co2', label: 'Carbon dioxide (CO₂)', molarMass: 44.0095 },
-  { key: 'h2', label: 'Hydrogen (H₂)', molarMass: 2.01588 },
-  { key: 'he', label: 'Helium (He)', molarMass: 4.002602 },
-  { key: 'ch4', label: 'Methane (CH₄)', molarMass: 16.04246 },
-  { key: 'h2o', label: 'Water vapour (H₂O)', molarMass: 18.01528 },
-  { key: 'so2', label: 'Sulfur dioxide (SO₂)', molarMass: 64.0638 },
-] as const;
-export type GasKey = typeof GAS_SPECIES[number]['key'];
 export type GasPercentages = Record<GasKey, string>;
 
 const HOSTS: Record<string, string> = {
@@ -75,16 +62,6 @@ export interface CustomWorldResult {
   pressureBar: number;
   densityKgM3: number;
   scaleHeightKm: number;
-}
-
-export function mixtureMolarMass(gases: GasMix): number {
-  let total = 0, mass = 0;
-  for (const gas of GAS_SPECIES) {
-    const fraction = gases[gas.key] ?? 0;
-    total += fraction;
-    mass += fraction * gas.molarMass;
-  }
-  return total > 0 ? mass / total : 0;
 }
 
 export function idealGasDensity(pressureBar: number, molarMass: number, temperatureK: number): number {
@@ -251,6 +228,8 @@ export function parseCustomWorldDraft(json: string | null): CustomWorldDraft | n
       if (key !== 'gases' && typeof value[key] !== typeof shape[key]) return null;
     }
     if (!['pressure', 'density'].includes(value.densityMode)) return null;
+    // Earlier v1 saves predate the ammonia field. Other missing gases are errors.
+    if (!('nh3' in value.gases)) value.gases.nh3 = '0';
     if (GAS_SPECIES.some(gas => typeof value.gases[gas.key] !== 'string')) return null;
     return resolveCustomWorld(value).world ? value as CustomWorldDraft : null;
   } catch { return null; }

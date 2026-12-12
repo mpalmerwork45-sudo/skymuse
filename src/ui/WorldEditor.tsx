@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { WORLDS, type GasMix } from '../science/worlds';
+import { ammoniaSaturationBar } from '../science/gases';
 import {
   GAS_SPECIES, STAR_CHOICES, changeDensityMode, draftFromWorld,
   normalizePercentages, percentagesFromMix, resolveCustomWorld,
@@ -29,6 +30,7 @@ const MIXTURES: { id: string; label: string; mix: GasMix }[] = [
   { id: 'nitrogen', label: 'Pure nitrogen', mix: { n2: 1 } },
   { id: 'hydrogen', label: 'Hydrogen / helium (90 / 10)', mix: { h2: .9, he: .1 } },
   { id: 'methane', label: 'Nitrogen / methane (95 / 5)', mix: { n2: .95, ch4: .05 } },
+  { id: 'ammonia', label: 'Ammonia / nitrogen / hydrogen (80 / 18 / 2)', mix: WORLDS.find(w => w.id === 'clear-ammonia')!.gases },
 ];
 const format = (value: number, digits = 4) => Number.isFinite(value) ? Number(value.toPrecision(digits)).toLocaleString('en-US', { maximumSignificantDigits: digits }) : '—';
 
@@ -41,6 +43,8 @@ export default function WorldEditor(p: {
   const [draft, setDraft] = useState(p.initialDraft);
   const [showErrors, setShowErrors] = useState(false);
   const result = resolveCustomWorld(draft);
+  const ammoniaBar = result.pressureBar * Number(draft.gases.nh3) / 100;
+  const saturatedBar = ammoniaSaturationBar(Number(draft.temperatureK));
   const choice = STAR_CHOICES.find(star => star.id === draft.starChoiceId);
   const customStar = draft.starChoiceId === 'custom';
   const vacuum = draft.densityMode === 'pressure' ? Number(draft.pressureBar) === 0 : Number(draft.densityKgM3) === 0;
@@ -174,6 +178,12 @@ export default function WorldEditor(p: {
               onChange={value => field('gases', { ...draft.gases, [gas.key]: value })} />)}
           </div>
           {showErrors && result.errors.composition && <p role="alert" className="text-xs text-red-300">{result.errors.composition}</p>}
+          {ammoniaBar > 0 && saturatedBar !== null && <p className="text-xs text-neutral-300">
+            Surface NH₃ partial pressure {format(ammoniaBar)} bar · Pure NH₃ saturation {format(saturatedBar)} bar.
+            {ammoniaBar >= saturatedBar
+              ? <span className="text-amber-200"> Condensation is likely. The simulation keeps your gas and cloud settings.</span>
+              : ' Cooler layers aloft can still form clouds.'}
+          </p>}
           <dl className="grid grid-cols-2 gap-3 rounded bg-white/5 p-3 text-xs sm:grid-cols-4" aria-label="Derived atmosphere">
             {[['Pressure', `${format(result.pressureBar)} bar`], ['Gas density', `${format(result.densityKgM3)} kg/m³`],
               ['Molar mass', result.molarMass > 0 ? `${format(result.molarMass)} g/mol` : 'No gases'],

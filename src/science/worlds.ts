@@ -10,6 +10,7 @@
  */
 import { conservativeHabitableZone, type HabitableZone } from './habitableZone';
 import { stellarLuminosity } from './spectrum';
+import { possibleWorlds } from './possibleWorlds';
 
 export type WorldGroup =
   | 'Custom'
@@ -18,6 +19,7 @@ export type WorldGroup =
   | 'Gas Giants'
   | 'Moons & Dwarf'
   | 'Exoplanets'
+  | 'Possible worlds'
   | 'Sci-Fi'
   | 'BattleTech';
 
@@ -66,6 +68,7 @@ export interface GasMix {
   ch4?: number;
   h2o?: number;
   so2?: number;
+  nh3?: number;
 }
 
 interface Preset {
@@ -308,7 +311,7 @@ const PRESETS: Preset[] = [
 ];
 
 export const WORLD_GROUPS: WorldGroup[] = [
-  'Solar System', 'Earth variants', 'Gas Giants', 'Moons & Dwarf', 'Exoplanets', 'Sci-Fi', 'BattleTech',
+  'Solar System', 'Earth variants', 'Gas Giants', 'Moons & Dwarf', 'Exoplanets', 'Possible worlds', 'Sci-Fi', 'BattleTech',
 ];
 
 
@@ -414,4 +417,7 @@ const EARTH_DWARFS: WorldSpec[] = [
 });
 
 // Keep the comparison worlds next to Earth in editors and in the world picker.
-export const WORLDS: WorldSpec[] = [EARTH, ...EARTH_DWARFS, ...CATALOGUE.filter(world => world.id !== EARTH.id)];
+export const WORLDS: WorldSpec[] = [
+  EARTH, ...EARTH_DWARFS, ...CATALOGUE.filter(world => world.id !== EARTH.id),
+  ...possibleWorlds([EARTH, ...EARTH_DWARFS].map(world => world.star)),
+];

@@ -154,7 +154,7 @@ export function DisplayPanel(p:{adaptColours:boolean;onAdaptColours:(value:boole
    ['Radius / gas scale height',`${p.world.radiusKm.toLocaleString()} / ${p.world.scaleHeightKm.toPrecision(3)} km`],
    ['Pressure / gas density',`${p.world.pressureBar.toPrecision(3)} bar / ${idealGasDensity(p.world.pressureBar,p.world.molarMass,p.world.temperatureK).toPrecision(3)} kg/m³`],
    ['Rayleigh τ at 550 nm',s.tauR.g.toFixed(4)],['Absorption τ at 550 nm',s.tauA.g.toFixed(4)],
-   ['Cloud extinction τ',p.world.clouds.opticalDepth.toFixed(1)],['Ozone column',`${p.world.ozoneDU.toFixed(0)} DU`],
+   ['Cloud extinction τ',String(Number(p.world.clouds.opticalDepth.toPrecision(3)))],['Ozone column',`${p.world.ozoneDU.toFixed(0)} DU`],
    ['Bolometric stellar flux',`${s.fluxWm2.toPrecision(4)} W/m²`],['Direct horizontal',`${s.directLux.toPrecision(3)} lx`],
    ['Reflected body direct',`${s.secondaryDirectLux.toPrecision(3)} lx`],
    ['Diffuse horizontal',`${s.diffuseLux.toPrecision(3)} lx`],['Total horizontal',`${s.lux.toPrecision(4)} lx`],

@@ -14,7 +14,7 @@ export const REFRACTION_WAVELENGTH_NM = 589;
 // This reference table is deliberately not presented as modern metrology.
 const REFRACTIVITY: Record<string, number> = {
   n2: 297.1e-6, o2: 270.4e-6, ar: 280.7e-6, co2: 446.7e-6,
-  h2: 138.8e-6, he: 34.2e-6, ch4: 440.8e-6, so2: 662.8e-6,
+  h2: 138.8e-6, he: 34.2e-6, ch4: 440.8e-6, so2: 662.8e-6, nh3: 377.8e-6,
 };
 // Ciddor's water-vapour dispersion expression, reduced from 293.15 K / 1333 Pa
 // to the same ideal number density. No claim of gaseous water stability at STP.

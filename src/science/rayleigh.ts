@@ -60,6 +60,9 @@ export function molecularScattering(gas: Gas, nm: number) {
       const index = 1.022e-8 * (295.235 + s2 * (2.6422 + s2 * (-.032380 + s2 * .004028)));
       return fromIndex(index, 1333 / (1.380649e-23 * 293.15), 1, nm);
     }
+    case 'nh3':
+      // Edwards (1919), Table 1, ideal gas. Approximate at all wavelengths.
+      return fromIndex(377.8e-6, N_0C, 1, nm);
     case 'so2':
       // D-line refractivity only. Dispersion and depolarization are unknown here.
       return fromIndex(662.8e-6, N_0C, 1, nm);
