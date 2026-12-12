@@ -30,12 +30,13 @@ export function galacticLight(longitude:number,latitude:number):[number,number] 
 }
 
 // Leinert et al. (1998) Table 17, 500 nm. Units of 10^-8 W m^-2 sr^-1 μm^-1.
-// The missing near-solar corner is extended at the closest available latitude.
+// Fill the unsampled near-Sun corner with the smallest values consistent
+// with the measured increase towards the Sun along both axes.
 const LAT=[0,5,10,15,20,25,30,45,60,75,90];
 const ZODIAC=[
-  [0,3140,3140,3140,3140,1610,985,640,275,150,100,77],
-  [5,2940,2940,2940,2940,1540,945,625,271,150,100,77],
-  [10,4740,4740,4740,2470,1370,865,590,264,148,100,77],
+  [0,11500,6780,4740,3140,1610,985,640,275,150,100,77],
+  [5,11500,6780,4740,2940,1540,945,625,271,150,100,77],
+  [10,11500,6780,4740,2470,1370,865,590,264,148,100,77],
   [15,11500,6780,3440,1860,1110,755,525,251,146,100,77],
   [20,6400,4480,2410,1410,910,635,454,237,141,99,77],
   [25,3840,2830,1730,1100,749,545,410,223,136,97,77],
@@ -69,33 +70,42 @@ const blue=.3*SOLAR[NM.indexOf(430)]+.7*SOLAR[NM.indexOf(440)];
 const red=.59*SOLAR[NM.indexOf(640)]+.41*SOLAR[NM.indexOf(650)];
 const B=SOLAR.map((v,i)=>1.192e-11*(1-t[i])*v/blue);
 const R=SOLAR.map((v,i)=>.992e-11*t[i]*v/red);
-const Z=SOLAR.map(v=>v/SOLAR[NM.indexOf(500)]);
+// Leinert et al. (1998), Eq. 22. Interpolating two fixed spectral
+// shapes preserves the colour correction when averaging for scattering.
+const zodiacSpectrum=(short:number,long:number)=>SOLAR.map((v,i)=>
+  v/SOLAR[NM.indexOf(500)]*(1+(NM[i]<500?short:long)*Math.log10(NM[i]/500)));
+const Z30=zodiacSpectrum(1.2,.8),Z90=zodiacSpectrum(.9,.6);
+type SkyWeights=[blue:number,red:number,nearSun:number,farSun:number];
 
 const latitude=(mu:number)=>Math.asin(Math.max(-1,Math.min(1,mu)))/DEG;
-export function nightWeights(frame:NightFrame,ray:Vec3):Vec3 {
+export function nightWeights(frame:NightFrame,ray:Vec3):SkyWeights {
   const [x,y,z]=frame.galactic;
   const [b,r]=galacticLight(Math.atan2(dot(y,ray),dot(x,ray))/DEG,latitude(dot(z,ray)));
-  if(!frame.zodiac)return [b,r,0];
+  if(!frame.zodiac)return [b,r,0,0];
   const {sun,pole}=frame.zodiac;
   const sin=dot(pole,ray),cos=Math.sqrt(Math.max(0,1-sin*sin));
-  const angle=Math.acos(Math.max(-1,Math.min(1,dot(sun,ray)/Math.max(1e-10,cos))))/DEG;
-  return [b,r,zodiacalLight(angle,latitude(sin))];
+  const mu=dot(sun,ray);
+  const longitude=Math.acos(Math.max(-1,Math.min(1,mu/Math.max(1e-10,cos))))/DEG;
+  const elongation=Math.acos(Math.max(-1,Math.min(1,mu)))/DEG;
+  const far=Math.max(0,Math.min(1,(elongation-30)/60));
+  const brightness=zodiacalLight(longitude,latitude(sin));
+  return [b,r,brightness*(1-far),brightness*far];
 }
 
-export function nightRadiance(weights:Vec3,i:number) {
-  return B[i]*weights[0]+R[i]*weights[1]+Z[i]*weights[2];
+export function nightRadiance(weights:SkyWeights,i:number) {
+  return B[i]*weights[0]+R[i]*weights[1]+Z30[i]*weights[2]+Z90[i]*weights[3];
 }
 
 /** Equivalent isotropic incident radiance with the same hemispheric flux.
  * Only the scattered component uses this averaging. Directly transmitted
  * light always uses the actual sky direction. */
 export function meanIncidentSky(frame:NightFrame) {
-  const w:Vec3=[0,0,0];
+  const w:SkyWeights=[0,0,0,0];
   for(let j=0;j<45;j++){
     const factor=(Math.sin((j+1)*2*DEG)**2-Math.sin(j*2*DEG)**2)/180;
     for(let k=0;k<180;k++){
       const a=nightWeights(frame,direction(2*k+1,2*j+1));
-      for(let c=0;c<3;c++)w[c]+=a[c]*factor;
+      for(let c=0;c<w.length;c++)w[c]+=a[c]*factor;
     }
   }
   return Float64Array.from({length:BANDS},(_,i)=>nightRadiance(w,i));

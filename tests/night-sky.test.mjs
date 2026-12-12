@@ -28,10 +28,26 @@ test('zodiacal light uses 500 nm SI radiance with a weaker ecliptic pole and ant
   near(m.zodiacalLight(0,90),7.7e-10,1e-20);
   near(m.zodiacalLight(-110,30),m.zodiacalLight(110,-30),1e-20);
   assert.ok(m.zodiacalLight(180,0)>m.zodiacalLight(135,0));
-  near(m.nightRadiance([0,0,2.59e-9],m.NM.indexOf(500)),2.59e-9,1e-20);
-  const unitG2V=Float64Array.from(m.NM,(_,i)=>m.nightRadiance([1,1,0],i));
+  near(m.nightRadiance([0,0,0,2.59e-9],m.NM.indexOf(500)),2.59e-9,1e-20);
+  const unitG2V=Float64Array.from(m.NM,(_,i)=>m.nightRadiance([1,1,0,0],i));
   const tenthMagnitude=2.54e-6*1e-4/m.DEG**2;
   near(m.xyz(unitG2V)[1]/tenthMagnitude,1,.10);
+});
+
+test('interplanetary dust reddens sunlight with solar elongation and preserves the 500 nm reference',()=>{
+  const sky={galactic:frame.galactic,zodiac:{sun:[1,0,0],pole:[0,1,0]}};
+  for(const [angle,short,long] of [[15,1.2,.8],[30,1.2,.8],[60,1.05,.7],[90,.9,.6],[180,.9,.6]]){
+    const [,,a,b]=m.nightWeights(sky,m.direction(90+angle,0));
+    for(const nm of [400,500,700]){
+      const i=m.NM.indexOf(nm);
+      const solar=m.zodiacalLight(angle,0)*m.SOLAR[i]/m.SOLAR[m.NM.indexOf(500)];
+      near(m.nightRadiance([0,0,a,b],i)/solar,1+(nm<500?short:long)*Math.log10(nm/500),1e-12);
+    }
+  }
+  // Identical ecliptic longitude and different latitude change elongation.
+  const [,,nearSun,farSun]=m.nightWeights(sky,m.direction(90,60));
+  near(nearSun/farSun,1,1e-12);
+  for(let z=0;z<25;z++)assert.ok(m.zodiacalLight(z,0)>=m.zodiacalLight(z+1,0));
 });
 
 test('the South Australian night is moonless with Sagittarius overhead, axes follow the local frame',()=>{
