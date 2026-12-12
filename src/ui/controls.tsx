@@ -152,12 +152,16 @@ export function WorldPanel(props: { worldId: string; customWorld?: WorldSpec; on
 }
 
 
-export function DisplayPanel(p:{nightAvailable:boolean;onBackground:(value:boolean)=>void;onGlow:(mode:GlowMode)=>void;onUv:(scale:number)=>void;adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
+export function DisplayPanel(p:{glare:boolean;onGlare:(value:boolean)=>void;nightAvailable:boolean;onBackground:(value:boolean)=>void;onGlow:(mode:GlowMode)=>void;onUv:(scale:number)=>void;adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
  const s=p.sky,model=glowModel(p.world),only=s.airglow==='only';
  return <Panel title="ATMOSPHERE & DISPLAY" className="max-h-full w-[min(18rem,94vw)] overflow-y-auto md:w-64">
   {!only&&<><div className="mb-2 flex gap-1">{[[true,'Adapted display'],[false,'Fixed camera']].map(([value,label])=><button key={String(label)} className={`rounded px-2 py-1 text-xs ${p.eye===value?'bg-amber-400/20 text-amber-100':'text-neutral-400'}`} onClick={()=>p.onEye(value as boolean)}>{label}</button>)}</div>
   <p className="mb-2 text-[10px] text-neutral-400">{p.eye?'Brightness adapts to the scene. In dim light, rods favour blue-green light and colour fades.':'Constant gain and photopic colour across all light levels.'}</p>
-  {p.eye&&<Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>}</>}
+  {p.eye&&<>
+   <Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>
+   <Toggle label="Stellar glare" checked={p.glare} onChange={p.onGlare}/>
+   <p className="mb-2 text-[10px] text-neutral-400">Light scattered inside the eye reduces contrast near the star. This leaves measured lux unchanged.</p>
+  </>}</>}
   <Slider label="Exposure" value={Math.log2(p.exposure)} min={-6} max={6} step={.25} display={`${Math.log2(p.exposure).toFixed(2)} stops`} onChange={v=>p.onExposure(2**v)}/>
   {p.world.aerosol.density>0&&<><Toggle label="Haze / dust" checked={p.dustOn} onChange={p.onDust}/>
   <Slider label="Aerosol column" value={p.aerosol} min={0} max={4} step={.05} unit="×" onChange={p.onAerosol}/></>}

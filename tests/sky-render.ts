@@ -7,6 +7,7 @@ import {observe,nightFrame,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
 import {luminance,rgb,BAND_RGB,NM} from '../src/science/spectrum';
 import {SOLAR_LIMB,limbRadiance,shadowGeometry} from '../src/science/disc';
+import {stellarGlare,veilingRatio} from '../src/science/glare';
 import {scotopic} from '../src/science/vision';
 import {createSkyMaterial,bindTransport,updateSkyUniforms} from '../src/three/skyShader';
 import {adaptingWhite,createDisplay} from '../src/three/display';
@@ -21,7 +22,7 @@ const observation={date:'2026-10-30T06:00:00Z',latitude:20,longitude:0,mode:'man
 const quality={width:24,height:20,steps:48,layers:128,discSamples:32};
 const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});renderer.setSize(320,200);renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
 renderer.debug.onShaderError=(gl,p,v,f)=>errors.push([gl.getProgramInfoLog(p),gl.getShaderInfoLog(v),gl.getShaderInfoLog(f)].join('\n'));
-const sky=createSkyMaterial(),display=createDisplay(),stars=createStars(),geometry=new THREE.PlaneGeometry(2,2),camera=new THREE.Camera();
+const sky=createSkyMaterial(),display=createDisplay(sky.uniforms),stars=createStars(),geometry=new THREE.PlaneGeometry(2,2),camera=new THREE.Camera();
 const scene=new THREE.Scene(),post=new THREE.Scene(),starScene=new THREE.Scene();scene.add(new THREE.Mesh(geometry,sky.material));post.add(new THREE.Mesh(geometry,display.material));starScene.add(stars.points);
 const target=new THREE.WebGLRenderTarget(320,200,{type:THREE.FloatType,depthBuffer:false}),starTarget=target.clone();
 display.uniforms.uScene.value=target.texture;display.uniforms.uStars.value=starTarget.texture;
@@ -31,6 +32,7 @@ function point(yaw:number,pitch:number,fov=60,fisheye=false){
  for(const u of [sky.uniforms,stars.uniforms]){u.uForward.value.copy(f);u.uRight.value.copy(r);u.uUp.value.copy(up);u.uResolution.value.set(target.width,target.height);u.uFov.value=fov*DEG;u.uFisheye.value=fisheye;u.uYaw.value=yaw*DEG;}
 }
 function setup(w:WorldSpec,o:Partial<SkyOptions>={},bodies=true){
+ display.setGlare(null);
  const s=computeSky(w,{...options,...o}),a=observe(w,observation,s.sunElevDeg,s.sunAzDeg);
  if(!bodies)a.bodies=[];
  current=computeTransport(w,s,quality);updateSkyUniforms(sky.uniforms,w,s,a);bindTransport(sky.uniforms,current);sky.uniforms.uTerrain.value=false;
@@ -128,7 +130,22 @@ try{
  // Odd dimensions place the sampled pixel exactly at the photosphere
  // centre, independent of its apparent size and limb darkening.
  resize(321,201);
- setup(moon,{},false);point(90,45,2);render();const disc1=raw(160,100)[0],outer=raw(182,100)[0];
+ const sunlitMoon=setup(moon,{},false);
+ const glare=stellarGlare(moon,sunlitMoon.s,false)!;
+ for(const fish of [false,true]){
+   const angle=fish?45:5;
+   point(90,45+angle,30,fish);
+   const expected=luminance(glare.illumination)*veilingRatio(angle,glare.radiusDeg);
+   display.uniforms.uAdaptation.value=0;display.uniforms.uGain.value=.2/expected;
+   display.setGlare(glare);render();
+   const veil=displayPixel().map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+   const y=luminance(veil),measured=y/(1-y)/display.uniforms.uGain.value;
+   display.setGlare(null);renderer.render(post,camera);
+   const original=displayPixel();
+   check('Ocular glare at '+angle+'° affects only the display in '+(fish?'fisheye':'perspective'),
+     Math.abs(measured/expected-1)<.025&&original.every(v=>v===0)&&raw(160,100)[0]===0,{expected,measured,original});
+ }
+ point(90,45,2);render();const disc1=raw(160,100)[0],outer=raw(182,100)[0];
  setup({...moon,distanceAU:2},{},false);point(90,45,2);render();const disc2=raw(160,100)[0];
  check('GPU resolved stellar radiance is independent of distance',Math.abs(disc1/disc2-1)<1e-5,{disc1,disc2});
  check('Resolved solar limb is darker than the centre',outer>0&&outer<disc1*.9,{disc1,outer});
@@ -302,5 +319,5 @@ try{
 finally{
  const result={passed:checks.every(c=>c.passed),checks,errors};(window as unknown as {skyRenderResults:typeof result}).skyRenderResults=result;
  document.querySelector('#results')!.textContent=JSON.stringify(result,null,2);document.title=`${result.passed?'PASS':'FAIL'} — physical rendering checks`;
- renderer.dispose();target.dispose();starTarget.dispose();geometry.dispose();sky.material.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uNightSky.value.dispose();display.material.dispose();stars.material.dispose();stars.geometry.dispose();
+ renderer.dispose();target.dispose();starTarget.dispose();geometry.dispose();sky.material.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uNightSky.value.dispose();display.material.dispose();display.uniforms.uGlare.value.dispose();stars.material.dispose();stars.geometry.dispose();
 }

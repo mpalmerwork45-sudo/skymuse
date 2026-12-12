@@ -4,6 +4,7 @@ import type { WorldSpec } from '../science/worlds';
 import { displayGain,type SkyState } from '../science/atmosphere';
 import type { AstronomyState,Observation } from '../science/astronomy';
 import type { TransportResult } from '../science/transport';
+import { stellarGlare } from '../science/glare';
 import { mesopic } from '../science/vision';
 import { luminance } from '../science/spectrum';
 import { DEG,direction } from '../science/geometry';
@@ -15,14 +16,14 @@ export interface ViewState {yawDeg:number;pitchDeg:number;fisheye:boolean;fov:nu
 export interface SkyViewProps {
  world:WorldSpec;sky:SkyState;astronomy:AstronomyState;observation:Observation;
  transport:TransportResult|null;view:ViewState;onViewChange:(view:ViewState)=>void;
- sceneCut:number;adaptColours?:boolean;
+ sceneCut:number;adaptColours?:boolean;glare:boolean;
 }
 export default function SkyView(props:SkyViewProps){
  const mountRef=useRef<HTMLDivElement>(null),live=useRef(props);live.current=props;
  const [error,setError]=useState<string|null>(null);
  const requestFrame=useRef<()=>void>(()=>{});
  useEffect(()=>{requestFrame.current();},[
-  props.transport,props.sceneCut,props.astronomy,props.sky,props.adaptColours,props.view.fov,
+  props.transport,props.sceneCut,props.astronomy,props.sky,props.adaptColours,props.glare,props.view.fov,
   props.view.yawDeg,props.view.pitchDeg,props.view.fisheye,props.view.terrain,
  ]);
  useEffect(()=>{
@@ -32,7 +33,7 @@ export default function SkyView(props:SkyViewProps){
   catch(e){setError(String(e));return;}
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
   mount.appendChild(renderer.domElement);
-  const sky=createSkyMaterial(),display=createDisplay(),stars=createStars();
+  const sky=createSkyMaterial(),display=createDisplay(sky.uniforms),stars=createStars();
   const scene=new THREE.Scene(),starScene=new THREE.Scene(),post=new THREE.Scene(),camera=new THREE.Camera();
   const geometry=new THREE.PlaneGeometry(2,2);
   scene.add(new THREE.Mesh(geometry,sky.material));starScene.add(stars.points);post.add(new THREE.Mesh(geometry,display.material));
@@ -41,7 +42,7 @@ export default function SkyView(props:SkyViewProps){
   display.uniforms.uScene.value=target.texture;display.uniforms.uStars.value=starTarget.texture;
   let rows:number[][]|null=null,disposed=false,resized=true,catalogueDirty=true;
   let lastTransport:TransportResult|null=null,lastAstro:AstronomyState|null=null,lastView:ViewState|null=null;
-  let lastCut=-1,gain=1/20000,lastTime=performance.now(),raf=0,first=true;
+  let lastCut=-1,glareOn=false,gain=1/20000,lastTime=performance.now(),raf=0,first=true;
   const white=new THREE.Vector3(1,1,1);
   const schedule=()=>{if(!disposed&&!raf)raf=requestAnimationFrame(render);};
   requestFrame.current=schedule;
@@ -73,6 +74,11 @@ export default function SkyView(props:SkyViewProps){
    if(fieldChanged){
     updateSkyUniforms(sky.uniforms,p.world,p.sky,p.astronomy);
     lastTransport=t;lastAstro=p.astronomy;catalogueDirty=true;
+   }
+   const useGlare=p.glare&&p.sky.eyeAdapted&&!isolated;
+   if(useGlare!==glareOn||fieldChanged||v.terrain!==lastView?.terrain){
+    glareOn=useGlare;
+    display.setGlare(glareOn?stellarGlare(p.world,p.sky,v.terrain):null);
    }
    const drawStars=fieldChanged||viewChanged||catalogueDirty;
    stars.points.visible=!isolated;
@@ -165,7 +171,7 @@ export default function SkyView(props:SkyViewProps){
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   canvas.addEventListener('lostpointercapture',release);canvas.addEventListener('wheel',wheel,{passive:false});
-  return ()=>{disposed=true;canvas.removeEventListener('webglcontextrestored',resize);cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uNightSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
+  return ()=>{disposed=true;canvas.removeEventListener('webglcontextrestored',resize);cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();display.uniforms.uGlare.value.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uNightSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
  },[]);
  return <div ref={mountRef} className="absolute inset-0 touch-none">{error&&<pre role="alert" className="absolute left-1/2 top-1/2 z-50 max-w-xl -translate-x-1/2 whitespace-pre-wrap bg-black p-4 text-red-300">{error}</pre>}</div>;
 }

@@ -31,6 +31,8 @@ On Earth or Mars, open **Display → Upper atmosphere**. **Full sky** includes a
 
 Choose **Milky Way** on Earth for a moonless night over South Australia. Compare it with **Display → Diffuse night sky** switched off. The [Pioneer sky maps](docs/sky-realism-audit/README.md#the-diffuse-night-sky) cover Solar System observers. Earth and the Moon also include zodiacal light.
 
+For a view close to a bright star, switch **Display → Stellar glare** on and off. The [glare model](docs/sky-realism-audit/README.md#stellar-glare) adds the contrast loss from light scattered inside the eye. Fixed camera and Airglow only omit this effect.
+
 ## Earth around other stars
 
 Under **Earth**, choose a K5V, M3V, F5V or A5V star. All four comparisons keep Earth's atmosphere and surface and receive the same total stellar irradiance, 80% of Earth's. The F and A stars have larger radii than the Sun and sit farther away at 2.121 and 3.930 AU. The **Physics** readout gives the habitable-zone interval from the climate fit appropriate to each stellar temperature. [Model notes](docs/science-model.md#earth-comparisons-around-other-stars)

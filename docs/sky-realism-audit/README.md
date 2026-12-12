@@ -131,6 +131,22 @@ The data are from CIE 018:2019, Table 2, [CIE_sle_scotopic.csv](https://files.ci
 
 [CIE 191, equations reproduced in §2.3](https://repo.lib.tut.ac.jp/record/2020/files/o243.pdf#page=31) describes mesopic photometry. With photopic luminance P, scotopic luminance S and k = 683/1700, the iteration updates L = (mP + (1−m)kS)/(m + (1−m)k) then m = clamp(0.767 + 0.3334 log₁₀ L, 0, 1). The adaptation field here equally weights mean sky and representative ground. The additional colour fade, retention of cone colour in locally bright objects, exposure time constants and SDR mapping are illustrative choices. The model cannot predict individual dark adaptation or colour perception.
 
+## Stellar glare
+
+The **Stellar glare** switch in **Adapted display** estimates the loss of contrast from light scattered within the eye. The extra veil is applied just before white balance and tone mapping. Switching it off leaves the atmospheric scattering intact. Fixed camera, Airglow only, physical spectra and lux readouts are unaffected.
+
+The [CIE general disability glare equation](https://cie.co.at/publications/cie-collection-glare-2002) relates a point source's illuminance at the eye to an equivalent veiling luminance. We use [Uchida and Ohno, equation 4](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=917534#page=5), with an illustrative age of 32 and a pigmentation factor of 0.5. For a separation θ in degrees and illuminance E on a plane normal to the gaze,
+
+```text
+Lveil = E [10/θ³ + (5/θ² + 0.1p/θ)(1 + (A/62.5)⁴) + 0.0025p]
+```
+
+Each direction is treated as a potential fixation point. We project the apparent source radiance onto the front of the eye, including the cosine of the separation. We hold the angular factor constant below 0.1°, the lower end of the empirical range. The source contribution goes to zero at 90° as the projected illuminance disappears. At 1° a point source providing 1 lux at normal incidence gives 15.40 cd/m² of veiling luminance. At 30° the same source gives 0.00809 cd/m².
+
+We integrate the stellar spectrum over the visible photosphere, including refraction, occultation, local hills and atmospheric absorption. The effective uniform disc matches the intensity-weighted mean direction and mean cosine of that image. We integrate the equation over annuli around the gaze intersecting this disc. The approximation smooths fine structure in a crescent or a distorted sunrise. Only the primary star contributes, with its transmitted colour. The empirical model gives no prediction of the appearance of the solar core, discomfort or an individual observer's vision.
+
+Run `node tests/glare.test.mjs` for a second numerical integration around the star, tests of the lookup table and occultation checks. The WebGL tests measure the display at 5° and 45° from the Sun on the Moon, where the airless sky radiance stays zero.
+
 ## Solar eclipses
 
 From **Earth**, choose **Dallas eclipse**. At 32.78° N and 96.8° W on 8 April 2024, the simulator finds first full coverage at 18:40:40 UTC, closest centres at 18:42:37 and the last full coverage at 18:44:34. These estimates use one-second samples and spherical limbs. The local eclipse routine in Astronomy Engine gives 18:40:39, 18:42:37 and 18:44:35 with the same underlying ephemerides. [NASA’s city table](https://science.nasa.gov/eclipses/future-eclipses/eclipse-2024/where-when/) lists 13:40, 13:42 and 13:44 in Dallas daylight time. Actual contact times also depend on lunar topography and the exact observing site.

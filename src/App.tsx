@@ -25,6 +25,7 @@ export default function App(){
  const [dustOn,setDustOn]=useState(true),[cloudsOn,setCloudsOn]=useState(true),[absorption,setAbsorption]=useState(true);
  const [glow,setGlow]=useState<GlowMode>('on'),[uv,setUv]=useState(1);
  const [refraction,setRefraction]=useState(true),[background,setBackground]=useState(true);
+ const [glare,setGlare]=useState(true);
  const [adaptColours,setAdaptColours]=useState(true);
  const [eye,setEye]=useState(true),[exposure,setExposure]=useState(1),[view,setView]=useState(DEFAULT_VIEW);
  const [worldsOpen,setWorldsOpen]=useState(()=>!compactView()),[displayOpen,setDisplayOpen]=useState(()=>!compactView()),[teleOpen,setTeleOpen]=useState(true);
@@ -106,7 +107,7 @@ export default function App(){
  };
  const button='rounded-lg border border-white/10 bg-neutral-950/80 px-2 md:px-3 py-1.5 text-xs hover:bg-neutral-800';
  return <div className="relative h-full w-full overflow-hidden bg-black text-neutral-200">
-  <SkyView sceneCut={renderedScene.sceneCut} adaptColours={adaptColours} world={renderedWorld} sky={renderedSky} astronomy={renderedScene.astronomy} observation={renderedScene.observation} transport={transport.result} view={pointing} onViewChange={changePointing}/>
+  <SkyView glare={glare} sceneCut={renderedScene.sceneCut} adaptColours={adaptColours} world={renderedWorld} sky={renderedSky} astronomy={renderedScene.astronomy} observation={renderedScene.observation} transport={transport.result} view={pointing} onViewChange={changePointing}/>
   {skyOnly&&<button className={button+' absolute right-3 top-3 opacity-60 hover:opacity-100'} onClick={()=>setSkyOnly(false)} title="Restore controls (H or Escape)">Show controls</button>}
   <div className={skyOnly?'hidden':'sky-controls pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 md:p-3'}>
   <div className="flex shrink-0 flex-col justify-between gap-2 sm:flex-row">
@@ -137,7 +138,7 @@ export default function App(){
   </div>
   <div className="relative min-h-0 flex-1">
   <div className="absolute inset-y-0 left-0"><WorldPanel worldId={base.id} customWorld={customWorld} onSelect={selectWorld} open={worldsOpen} onToggle={()=>setWorldsOpen(false)}/></div>
-  {displayOpen&&<div className="absolute inset-y-0 right-0"><DisplayPanel nightAvailable={astronomy.hasEphemeris} onBackground={setBackground} onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
+  {displayOpen&&<div className="absolute inset-y-0 right-0"><DisplayPanel glare={glare} onGlare={setGlare} nightAvailable={astronomy.hasEphemeris} onBackground={setBackground} onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
   </div>
   {(!compact||(!worldsOpen&&!displayOpen))&&<section aria-label="Observation" className="pointer-events-auto max-h-[42%] w-full max-w-[780px] shrink-0 self-center overflow-y-auto rounded-lg border border-white/10 bg-neutral-950/90 px-3 py-2 backdrop-blur">
    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
