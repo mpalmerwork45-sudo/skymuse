@@ -98,3 +98,27 @@ Run `node docs/sky-realism-audit/check-disort.mjs` for the end-to-end comparison
 ### Clear-sky field comparison
 
 The [Cornell comparison](../stellar-sky-audit/measured-zenith.md) exercises actual measured spectra. The zenith luminance errors in three clear skies were +15.6%, −11.9% and −0.8%. The largest error in azimuth-averaged radiance at 33.75° elevation was +26.4% with a low Sun. The fixed atmosphere, local ground cover, angular sampling and measurement times matter. The linked comparison includes sensitivity checks for aerosol amount and visible surface reflectance.
+
+## Twilight
+
+A local plane calculation underestimated late twilight by an order of magnitude. Light can reach the observer through air that sees the illuminated sky beyond the local planetary shadow. Another discrepancy went the other way. An isothermal Earth at its surface temperature retained too much gas in the upper atmosphere. The Earth density reference now uses the [U.S. Standard Atmosphere 1976](https://www.ngdc.noaa.gov/stp/space-weather/online-publications/miscellaneous/us-standard-atmosphere-1976/us-standard-atmosphere_st76-1562_noaa.pdf). For example, density at 40 km is about 0.00326 of the surface value.
+
+We compared the same fixed Earth preset with photopic measurements from 30 m above sea level in Maryland. The published values are smoothed readings in cd/ft², converted here to cd/m². The low view points 10° above the horizon toward the sunset azimuth. [Koomen et al. (1952), Table II](https://static1.squarespace.com/static/54694fa6e4b0eaec4530f99d/t/5e876886cdfbaa441f538327/1585932427823/Measurements%2Bof%2Bthe%2BBrightness%2Bof%2Bthe%2BTwilight%2BSky%2B1952.pdf#page=2)
+
+| Sun | Measured zenith | Modeled zenith | Measured low view | Modeled low view |
+| ---: | ---: | ---: | ---: | ---: |
+| −3° | 21.53 | 17.43 | 161.5 | 149.3 |
+| −6° | 0.646 | 0.521 | 7.53 | 10.42 |
+| −9° | 0.0161 | 0.0160 | 0.323 | 0.526 |
+| −12° | 0.00129 | 0.00120 | 0.0161 | 0.0139 |
+| −15° | 0.000431 | 0.000191 | 0.00226 | 0.000809 |
+
+The low view can still differ by a factor of two or more. At −15° the model is too dark in all four sampled directions. These atmospheric values exclude the star catalogue, zodiacal light, unresolved Galactic light and artificial light. Nightglow itself varies. Twilight is particularly sensitive to aerosols, the density and ozone profiles, and multiple scattering in the shadow. The model is scalar, with no polarization. Run `node docs/sky-realism-audit/check-twilight.mjs` for all four directions and the corresponding horizontal illuminance.
+
+### Spherical calculation
+
+For clear, thin atmospheres the indirect field depends on altitude and local stellar elevation. At 17 heights, Gauss–Legendre rays sample the ground, grazing shell and upper hemisphere. Direct illumination uses refracted stellar columns, spherical shadow geometry, the molecular and particle phase functions, and a separate Lambertian boundary. The angular mean is propagated between locations by successive orders. The ground receives a separate cosine-weighted flux. The camera's second molecular scattering uses the trace-free second moment of the once-scattered field. The remaining diffuse exchanges assume isotropic emission and use angular displacements evaluated at the terminator. Finite disc broadening preserves the variance of the projected stellar elevation.
+
+The spherical approximation blends into the local solution for shallow depressions, optically thicker columns, broad stars and geometrically thick shells. The depression scale is `sqrt(H/R)` radians, about 2.1° for Earth. Very deep night, strong refractive trapping, very tall detached layers and hot atmospheres fall outside the approximation. Upper-atmosphere emission stays separate throughout.
+
+The unmodified Earth atmosphere has an offline table of radiance per unit incident spectral irradiance. Rebuild it with `node docs/sky-realism-audit/build-twilight.mjs` using 20 radial subdivisions per leg, 16 azimuths and 18 orders. The asset stores a log mean and three signed moment fractions per cell and wavelength. Its key includes geometry, optical settings, surface properties and discretization. The four Earth comparison stars reuse the transfer coefficients. Their own spectra, apparent sizes and elevations determine illumination. For changed parameters or a missing file the live solver uses 12 radial subdivisions, ten azimuths and 12 orders, caching the resulting field as the star moves. Tests compare live and offline values.

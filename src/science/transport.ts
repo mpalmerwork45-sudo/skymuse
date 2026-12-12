@@ -8,6 +8,7 @@ import { overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
 import { glowStrip } from './airglow';
+import { addTwilight, twilightField } from './twilight';
 
 export const phaseR = (cos: number, isotropic = 0) =>
   ((1 - isotropic) * 3 * (1 + cos*cos) + 4 * isotropic) / (16 * Math.PI);
@@ -43,7 +44,7 @@ function beamMean(a:number,b:number):number {
   return (Math.exp(-a)-Math.exp(-b))/(b-a);
 }
 
-export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:number,thermalOn=true) {
+export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:number,thermalOn=true,angularOn=true) {
   const g=lookup.g, heights=heightGrid(g,0,n+1);
   const sun=stellarDisc(direction(0,s.sunElevDeg),s.starAngularDeg*DEG/2,s.starAngularDeg>2?64:12);
   const columns=Array.from(heights,h=>sun.map(q=>lookup.sampleLight([0,g.radius+Math.max(.001,h),0],q.dir)));
@@ -93,7 +94,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
     down.push(f.down);
     const hasScattering=s.optics.rayleigh[i]+s.optics.aerosol[i]+s.optics.cloud[i]>0;
     const illuminated=angular.some(layer=>layer.beam>0);
-    if(!hasScattering||(!illuminated&&ground===0&&!angular.some(layer=>layer.thermal>0))) {
+    if(!angularOn||!hasScattering||(!illuminated&&ground===0&&!angular.some(layer=>layer.thermal>0))) {
       fields.push(null);
       continue;
     }
@@ -131,13 +132,16 @@ interface ViewCell {
   particles:Float64Array;
   cloud:Float64Array;
   lineMid:Float64Array;
+  altitude:number;
+  indirect?:Float64Array;
+  indirectRayleigh?:Float64Array;
 }
 
 /** Rotation around the local vertical leaves the observer path, extinction,
  * diffuse angular coefficients and thermal source unchanged. Compute those just
  * once per elevation, leaving the solar path and phase for each azimuth. */
 function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseProfile|null,
-                     ray:ViewRay,thermalOn:boolean) {
+                     ray:ViewRay,thermalOn:boolean,twilightMix:number) {
   const cells:ViewCell[]=[],background=new Float64Array(BANDS),multiple=new Float64Array(BANDS*(profile?.orders??1));
   if(!profile)return {cells,background,multiple};
   const optics=s.optics,atten=new Float64Array(BANDS).fill(1);
@@ -149,7 +153,9 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
     const index2=refractiveIndex(lookup.g,seg.h)**2,rayGain=s.refraction.gain/index2;
     const mu=dot(seg.p,seg.direction)/length(seg.p);
     const cell:ViewCell={
-      radiusOffset:seg.p[0],height:seg.p[1],dx:seg.direction[0],dy:seg.direction[1],gasMid,
+      radiusOffset:seg.p[0],height:seg.p[1],altitude:seg.h,dx:seg.direction[0],dy:seg.direction[1],gasMid,
+      indirect:twilightMix?new Float64Array(BANDS):undefined,
+      indirectRayleigh:twilightMix?new Float64Array(BANDS):undefined,
       dipole:new Float64Array(BANDS),isotropic:new Float64Array(BANDS),
       particles:new Float64Array(BANDS),cloud:new Float64Array(BANDS),lineMid:new Float64Array(BANDS),
     };
@@ -162,13 +168,15 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
       const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
       const factor=rayGain*atten[i]*integral;
       const field=profile.fields[i];
-      if(field&&total>0)addDiffuse(field,seg.h,mu,tr,tm,tc,factor,multiple,i*profile.orders);
+      if(field&&total>0&&twilightMix<1)addDiffuse(field,seg.h,mu,tr,tm,tc,factor*(1-twilightMix),multiple,i*profile.orders);
       background[i]+=factor*thermal;
       atten[i]*=Math.exp(-tau);
       if(total<=0||s.spectrum[i]===0)continue;
       scattering=true;
       const beam=factor*s.spectrum[i],isotropic=optics.rayleighIsotropic[i];
+      if(cell.indirect)cell.indirect[i]=twilightMix*total*beam;
       cell.dipole[i]=beam*tr*(1-isotropic);
+      if(cell.indirectRayleigh)cell.indirectRayleigh[i]=twilightMix*cell.dipole[i];
       cell.isotropic[i]=beam*tr*isotropic/(4*Math.PI);
       cell.particles[i]=beam*tm;
       cell.cloud[i]=beam*tc;
@@ -211,8 +219,10 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
   const start=performance.now(),opts=s,lookup=getLookup(w,opts.refractionOn!==false),g=lookup.g;
   const {width,height,steps,layers}=quality,p:Vec3=[0,w.radiusKm+(opts.observerHeightKm??.0017),0];
   const only=s.airglow==='only', emitThermal=thermalOn&&!only;
-  const profile=only?null:diffuseProfile(w,s,lookup,layers,emitThermal);
-  const rho=profile?.rho??reflectance(w.surfaceColor,w.groundAlbedo);
+  const rho=reflectance(w.surfaceColor,w.groundAlbedo);
+  const twilight=only?undefined:twilightField(w,s,lookup,rho);
+  const profile=only?null:diffuseProfile(w,s,lookup,layers,emitThermal,twilight?.mix!==1);
+  const sun=opts.sunElevDeg*DEG;
   const cap=stellarDisc(direction(0,opts.sunElevDeg),s.starAngularDeg*DEG/2,
     s.starAngularDeg>2?quality.discSamples:8);
   const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*8);
@@ -230,7 +240,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     const lo=y===0?0:((y-.5)/(height-1))**2*Math.PI/2;
     const hi=y===height-1?Math.PI/2:((y+.5)/(height-1))**2*Math.PI/2;
     const sinLower=Math.sin(lo),sinUpper=Math.sin(hi);
-    const {cells,background,multiple}=prepareView(w,s,lookup,profile,ray,emitThermal);
+    const {cells,background,multiple}=prepareView(w,s,lookup,profile,ray,emitThermal,twilight?.mix??0);
     for(let x=0;x<width;x++) {
       const az=x/(width-1)*Math.PI;
       const L1=singleScatter(w,s,lookup,cap,cells,az),L=background.slice();
@@ -239,6 +249,13 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
       for(let m=0;m<orders;m++) {
         const scale=Math.cos(az*m);
         for(let i=0;i<BANDS;i++) Lm[i]+=scale*multiple[i*orders+m];
+      }
+      if(twilight)for(const cell of cells) {
+        const mu=(cell.height*Math.sin(sun)+cell.radiusOffset*Math.cos(az)*Math.cos(sun))/(g.radius+cell.altitude);
+        const vy=(cell.height*cell.dy+cell.radiusOffset*cell.dx)/(g.radius+cell.altitude);
+        const vx=(cell.dy*Math.sin(sun)+cell.dx*Math.cos(az)*Math.cos(sun)-vy*mu)/Math.sqrt(Math.max(1e-12,1-mu*mu));
+        addTwilight(twilight.field,cell.altitude,Math.asin(Math.max(-1,Math.min(1,mu))),vx,vy,
+          cell.indirect!,cell.indirectRayleigh!,Lm);
       }
       for(let i=0;i<BANDS;i++) {
         Lm[i]=Math.max(0,Lm[i]);

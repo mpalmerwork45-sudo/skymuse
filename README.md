@@ -21,6 +21,8 @@ Illuminated moons and parent planets also light the sky and ground. Their contri
 
 ## See the upper atmosphere
 
+Try Earth between −6° and −12° to see [twilight from sunlight scattered across the planetary shadow](docs/sky-realism-audit/README.md#twilight). The Earth comparisons share the same terrestrial density layers.
+
 On Earth or Mars, open **Display → Upper atmosphere**. **Full sky** includes airglow at its physical scale. **Airglow only** boosts exposure and isolates the emission. Try Earth at +45° for oxygen dayglow, −7° for sodium resonance fluorescence in twilight and −25° for nightglow. The **UV / EUV activity** control varies the prompt oxygen component. The visible sodium pump and background nightglow respond separately. [Emission data and limits](docs/sky-realism-audit/README.md#upper-atmosphere-light)
 
 ## Earth around other stars
