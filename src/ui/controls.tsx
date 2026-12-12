@@ -140,7 +140,7 @@ export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)
  const s=p.sky,model=glowModel(p.world),only=s.airglow==='only';
  return <Panel title="ATMOSPHERE & DISPLAY" className="w-64 max-h-[60vh] overflow-y-auto">
   {!only&&<><div className="mb-2 flex gap-1">{[[true,'Adapted display'],[false,'Fixed camera']].map(([value,label])=><button key={String(label)} className={`rounded px-2 py-1 text-xs ${p.eye===value?'bg-amber-400/20 text-amber-100':'text-neutral-400'}`} onClick={()=>p.onEye(value as boolean)}>{label}</button>)}</div>
-  <p className="mb-2 text-[10px] text-neutral-400">Approximate visual adaptation on an SDR screen.</p>
+  <p className="mb-2 text-[10px] text-neutral-400">{p.eye?'Brightness adapts to the scene. In dim light, rods favour blue-green light and colour fades.':'Constant gain and photopic colour across all light levels.'}</p>
   {p.eye&&<Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>}</>}
   <Slider label="Exposure" value={Math.log2(p.exposure)} min={-6} max={6} step={.25} display={`${Math.log2(p.exposure).toFixed(2)} stops`} onChange={v=>p.onExposure(2**v)}/>
   <Toggle label="Haze / dust" checked={p.dustOn} onChange={p.onDust}/>

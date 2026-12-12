@@ -4,6 +4,7 @@ import type { WorldSpec } from '../science/worlds';
 import { displayGain,type SkyState } from '../science/atmosphere';
 import type { AstronomyState,Observation } from '../science/astronomy';
 import type { TransportResult } from '../science/transport';
+import { mesopic } from '../science/vision';
 import { luminance } from '../science/spectrum';
 import { DEG,direction } from '../science/geometry';
 import { bindTransport,createSkyMaterial,updateSkyUniforms } from './skyShader';
@@ -53,7 +54,7 @@ export default function SkyView(props:SkyViewProps){
    stars.points.visible=!isolated;
    if(dirty&&rows&&p.transport&&!isolated){
     const data=starAttributes(rows,p.world,p.sky,p.astronomy,p.observation,p.transport);
-    stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,3));dirty=false;
+    stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,4));dirty=false;
    }
    const fwd=new THREE.Vector3().fromArray(direction(p.view.yawDeg,p.view.pitchDeg));
    const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).normalize(),up=new THREE.Vector3().crossVectors(right,fwd).normalize();
@@ -61,7 +62,10 @@ export default function SkyView(props:SkyViewProps){
    sky.uniforms.uTerrain.value=p.view.terrain&&!p.world.horizonDiffuse;
    if(p.transport){
     const field=.5*(p.transport.meanLuminance+Math.max(0,luminance(p.transport.groundRGB)));
-    const wanted=isolated?.18/Math.max(1e-7,field):displayGain(field,p.sky.eyeAdapted);
+    const rodField=.5*(p.transport.meanScotopic+p.transport.groundScotopic);
+    const response=mesopic(field,rodField);
+    const cones=!isolated&&p.sky.eyeAdapted?response.cones:1;
+    const wanted=isolated?.18/Math.max(1e-7,field):displayGain(response.luminance,p.sky.eyeAdapted);
     // Bright adaptation is fast; dark adaptation is deliberately slower.
     const tau=wanted<gain?.7:5;
     if(first){gain=wanted;first=false;}else gain=Math.exp(Math.log(gain)+(Math.log(wanted)-Math.log(gain))*(1-Math.exp(-dt/tau)));
@@ -70,8 +74,8 @@ export default function SkyView(props:SkyViewProps){
     const illum=p.transport.diffuseRGB.map((v,i)=>v+p.sky.directHorizontalRGB[i]);
     const targetWhite=adaptingWhite(illum);
     white.lerp(targetWhite,1-Math.exp(-dt/3));display.uniforms.uWhite.value.copy(white);
-    display.uniforms.uAdaptation.value=!isolated&&p.sky.eyeAdapted&&p.adaptColours!==false?.75:0;
-    display.uniforms.uNight.value=!isolated&&p.sky.eyeAdapted?Math.max(0,Math.min(1,(Math.log10(3)-Math.log10(Math.max(.0001,field)))/4)):0;
+    display.uniforms.uAdaptation.value=p.sky.eyeAdapted&&!isolated&&p.adaptColours!==false?.75*cones:0;
+    sky.uniforms.uNight.value=display.uniforms.uNight.value=1-cones;
    }
    display.uniforms.uGain.value=gain*p.sky.exposure;
    renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);

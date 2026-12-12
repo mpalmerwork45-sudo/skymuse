@@ -5,6 +5,7 @@ import {computeTransport,type TransportResult} from '../src/science/transport';
 import {observe,type AstronomyState} from '../src/science/astronomy';
 import {direction,DEG,stellarDisc,observerRayLookup,sphereHit,scale,sub,unit,dot,length} from '../src/science/geometry';
 import {luminance,rgb,BAND_RGB,NM} from '../src/science/spectrum';
+import {scotopic} from '../src/science/vision';
 import {createSkyMaterial,bindTransport,updateSkyUniforms} from '../src/three/skyShader';
 import {adaptingWhite,createDisplay} from '../src/three/display';
 import {createStars,starAttributes} from '../src/three/stars';
@@ -215,6 +216,16 @@ try{
  point(20,35,10);render();const nearMoon=raw(256,256)[0];point(160,35,10);render();const oppositeMoon=raw(256,256)[0];
  check('Secondary sky glow follows the companion azimuth in the GPU renderer',nearMoon>oppositeMoon*1.2&&oppositeMoon>0,{nearMoon,oppositeMoon});
  gallery('Earth night sky near the reference moon · scattering from reflected light');
+ const night=setup(world('earth'),{sunElevDeg:-30,airglow:'only'},false);
+ point(90,89.999,5);sky.uniforms.uNight.value=1;render();
+ const rodPixel=raw(256,256),rodTarget=scotopic(night.t.zenithSpectrum);
+ check('Dark-adapted shader preserves the CIE scotopic integral for nightglow',
+   rodPixel.slice(0,3).every(v=>Math.abs(v/rodTarget-1)<.001)&&rodPixel[3]===0,{rodPixel,rodTarget});
+ point(90,-80,5);render();
+ const rodGround=raw(256,256);
+ check('Dark-adapted ground retains its spectrum and occludes background stars',
+   Math.abs(rodGround[0]/night.t.groundScotopic-1)<.005&&rodGround[3]===1,{rodGround,target:night.t.groundScotopic});
+ sky.uniforms.uNight.value=0;
  checkDisplayGamut();
  resize(280,180);compareIlluminants('comparison',45,180,20,65);compareIlluminants('comparison-low',2,90,8,60);
  check('Shaders compile and link',errors.length===0,errors);check('No WebGL errors',renderer.getContext().getError()===0);

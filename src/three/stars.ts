@@ -5,6 +5,7 @@ import type { AstronomyState,Observation } from '../science/astronomy';
 import type { TransportResult } from '../science/transport';
 import { BANDS,NM,rgb,xyz,planck,temperatureBV,type Vec3 } from '../science/spectrum';
 import { sub,scale,add,length,dot,DEG } from '../science/geometry';
+import { scotopic } from '../science/vision';
 import { opticalDepth } from '../science/atmosphere';
 import { refractSource } from '../science/geometry';
 import HOSTS from '../science/data/hosts.json';
@@ -37,7 +38,7 @@ export function starAttributes(rows:StarRow[],w:WorldSpec,s:SkyState,a:Astronomy
     const sp=starSpectrum(bv),trans=Float64Array.from({length:BANDS},(_,i)=>sp[i]*flux*source.focusing*Math.exp(-opticalDepth(s.optics,i,source.columns)));
     const colour=rgb(trans);
     if(xyz(trans)[1]<1e-13)return;
-    positions.push(...source.direction);colours.push(...colour);
+    positions.push(...source.direction);colours.push(...colour,scotopic(trans));
   };
   for(const row of rows) {
     const old:Vec3=[row[1],row[2],row[3]],pos=add(old,scale([row[4],row[5],row[6]],years));
@@ -57,7 +58,7 @@ export function createStars(){
   // target. The scene alpha is used later for occultation in the display pass.
   const material=new THREE.ShaderMaterial({uniforms,transparent:true,blending:THREE.CustomBlending,
     blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,depthTest:false,depthWrite:false,
-    vertexShader:`precision highp float; attribute vec3 flux; varying vec3 vRadiance; ${projectionGLSL}
+    vertexShader:`precision highp float; attribute vec4 flux; varying vec4 vRadiance; ${projectionGLSL}
     void main(){vec3 d=normalize(position);vec2 ndc;float omega;
      if(uFisheye){float theta=acos(clamp(d.y,-1.,1.)),az=atan(d.x,-d.z)-uYaw;float r=theta/(PI*.5);
       ndc=r*vec2(sin(az),cos(az))*.86*min(uResolution.x,uResolution.y)/uResolution;
@@ -68,10 +69,10 @@ export function createStars(){
      }
      gl_Position=vec4(ndc,0.,1.);gl_PointSize=7.;vRadiance=flux/max(omega,1e-15);
     }`,
-    fragmentShader:`precision highp float;varying vec3 vRadiance;
-    void main(){vec2 p=(gl_PointCoord-.5)*7.;float sigma=.72;float psf=exp(-dot(p,p)/(2.*sigma*sigma))/(6.283185307*sigma*sigma);gl_FragColor=vec4(vRadiance*psf,0.);}`});
+    fragmentShader:`precision highp float;varying vec4 vRadiance;
+    void main(){vec2 p=(gl_PointCoord-.5)*7.;float sigma=.72;float psf=exp(-dot(p,p)/(2.*sigma*sigma))/(6.283185307*sigma*sigma);gl_FragColor=vRadiance*psf;}`});
   const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(0),3));geometry.setAttribute('flux',new THREE.BufferAttribute(new Float32Array(0),3));
+  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(0),3));geometry.setAttribute('flux',new THREE.BufferAttribute(new Float32Array(0),4));
   const points=new THREE.Points(geometry,material);points.frustumCulled=false;
   return {uniforms,material,geometry,points};
 }

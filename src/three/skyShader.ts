@@ -6,6 +6,7 @@ import type { TransportResult } from '../science/transport';
 import type { AstronomyState } from '../science/astronomy';
 import { BANDS, BAND_RGB, reflectance } from '../science/spectrum';
 import { atmosphereGeometry, densities, direction, DEG } from '../science/geometry';
+import { ROD_WEIGHT } from '../science/vision';
 import { companionShadow } from '../science/lighting';
 
 export const fullScreenVertex=`varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -25,22 +26,37 @@ vec3 rayDirection(vec2 uv){
 }
 float fisheyeMask(vec2 uv){return uFisheye?step(length((uv*2.-1.)*uResolution/min(uResolution.x,uResolution.y)/.86),1.):1.;}
 `;
+// The fourth spectral component is scotopic luminance until final output.
+// CIE 191 supplies the field-dependent luminance weighting. The chromatic
+// fade and retention of bright resolved sources are display approximations.
+export const visionGLSL=`
+uniform float uNight;
+vec3 nightVision(vec4 signal,float rods) {
+ if(rods<=0.)return signal.rgb;
+ float y=dot(signal.rgb,vec3(.2126,.7152,.0722));
+ float m=1.-rods,k=rods*(683./1700.);
+ float mesopic=(m*y+k*signal.a)/(m+k);
+ return vec3(mesopic)+m*(signal.rgb-vec3(y));
+}
+`;
 const fragment=`precision highp float;
 varying vec2 vUv;
 ${projectionGLSL}
+${visionGLSL}
 uniform sampler2D uSky,uColumns,uSpectral,uBodyReflectance,uLineDepth;
 uniform sampler2D uRefractionForward,uRefractionInverse;
 uniform vec2 uRefractionMin;
 uniform float uRefractionSize,uRefractionGain,uRefractionGradient;
 uniform float uSkyWidth,uSkyHeight,uSunRadius,uRadius,uHeight,uTemperature;
-uniform vec3 uSun,uGroundDirect,uGroundDiffuse,uGroundColour;
+uniform vec3 uSun;
+uniform vec4 uGroundDiffuse;
 uniform vec4 uProfiles;
 uniform vec3 uGasProfile;
 uniform vec2 uGaussianPeak;
 uniform bool uTerrain,uRings,uFullAzimuth;
 uniform int uGroundLightCount;
 uniform vec4 uGroundLights[13];
-uniform vec3 uGroundLighting[13];
+uniform vec4 uGroundLighting[13];
 uniform vec3 uRingNormal,uRingOrigin;
 uniform int uBodyCount;
 uniform vec4 uBodies[12];
@@ -84,20 +100,20 @@ float transmission(float x,Path path){
  float lines=texture2D(uLineDepth,vec2(x,(row+.5)/${LINE_ROWS}.)).r*min(1.,m);
  return exp(-dot(ext,path.cols)-pairs-lines);
 }
-vec3 spectralLight(Path cols,bool disc){
- vec3 c=vec3(0.);
+vec4 spectralLight(Path cols,bool disc){
+ vec4 c=vec4(0.);
  for(int i=0;i<48;i++){
   float x=(float(i)+.5)/48.;
-  vec3 light=texture2D(uSpectral,vec2(x,disc?.625:.375)).rgb;
+  vec4 light=texture2D(uSpectral,vec2(x,disc?.625:.375));
   c+=light*transmission(x,cols);
  }return c*uRefractionGain;
 }
 float angle(vec3 a,vec3 b){return atan(length(cross(a,b)),dot(a,b));}
-vec3 reflectedBody(Path cols,int body){
- vec3 c=vec3(0.);
+vec4 reflectedBody(Path cols,int body){
+ vec4 c=vec4(0.);
  for(int i=0;i<48;i++){
   float x=(float(i)+.5)/48.;
-  vec3 light=texture2D(uSpectral,vec2(x,.375)).rgb;
+  vec4 light=texture2D(uSpectral,vec2(x,.375));
   float rho=texture2D(uBodyReflectance,vec2(x,(float(body)+.5)/12.)).r;
   c+=light*rho*transmission(x,cols);
  }return c*uRefractionGain;
@@ -201,15 +217,15 @@ vec2 ringBand(float r){
 }
 void main(){
  if(fisheyeMask(vUv)<.5){gl_FragColor=vec4(0.,0.,0.,1.);return;}
- vec3 ray=rayDirection(vUv),sky=texture2D(uSky,skyUV(ray)).rgb;
+ vec3 ray=rayDirection(vUv);vec4 sky=texture2D(uSky,skyUV(ray));
  vec3 geometric,offset;float visible=escapedRay(ray,geometric,offset);
  Path cols=column(ray);float pixel=sqrt(length(cross(dFdx(geometric),dFdy(geometric))));
  float hit=terrainHit(ray),opacity=0.;
- vec3 light=sky;
+ vec4 light=sky;
  if(hit>=0.){
   vec3 p=rayPoint(ray,hit);
   float e=.0002;vec3 normal=normalize(vec3(surfaceY(p.xz-vec2(e,0.))-surfaceY(p.xz+vec2(e,0.)),2.*e,surfaceY(p.xz-vec2(0.,e))-surfaceY(p.xz+vec2(0.,e))));
-  float diffuseFactor=.5*(1.+normal.y);vec3 direct=vec3(0.);
+  float diffuseFactor=.5*(1.+normal.y);vec4 direct=vec4(0.);
   for(int l=0;l<13;l++){
    if(l>=uGroundLightCount)break;
    if(max(max(uGroundLighting[l].r,uGroundLighting[l].g),uGroundLighting[l].b)<=0.)continue;
@@ -224,12 +240,12 @@ void main(){
   // Numerical finite-path extinction on the local quadratic ray; homogeneous source-function
   // approximation for nearby terrain inscattering (documented separately).
   Path localCols=foregroundColumn(ray,hit);
-  vec3 trans=vec3(0.),norm=vec3(0.),fraction=vec3(0.);
-  for(int i=0;i<48;i++){float x=(float(i)+.5)/48.;vec3 e0=texture2D(uSpectral,vec2(x,.375)).rgb;
+  vec4 trans=vec4(0.),norm=vec4(0.),fraction=vec4(0.);
+  for(int i=0;i<48;i++){float x=(float(i)+.5)/48.;vec4 e0=texture2D(uSpectral,vec2(x,.375));
    float tr=transmission(x,localCols);
    norm+=e0;trans+=e0*tr;fraction+=e0*(1.-tr)/max(1.-transmission(x,cols),1e-9);}
-  trans=clamp(trans/max(norm,vec3(.000001)),0.,1.);
-  light=light*trans+sky*clamp(fraction/max(norm,vec3(.000001)),0.,1.);opacity=1.;
+  trans=clamp(trans/max(norm,vec4(.000001)),0.,1.);
+  light=light*trans+sky*clamp(fraction/max(norm,vec4(.000001)),0.,1.);opacity=1.;
  }else if(visible>.5){
   float disc=coverage(angle(geometric,uSun),uSunRadius,pixel);
   if(disc>1e-8) {light+=spectralLight(cols,true)*disc;opacity=max(opacity,min(1.,disc));}
@@ -249,7 +265,7 @@ void main(){
    vec3 surfacePoint=centre+radius*normal;
    float phase=bodyLighting(surfacePoint,normal,i);
    if(ar<pixel*.75){float a=acos(clamp(dot(-centre/dist,uSun),-1.,1.));phase=2./3.*(sin(a)+(PI-a)*cos(a))/PI*uBodyShadow[i];}
-   vec3 colour=reflectedBody(cols,i)*phase;
+   vec4 colour=reflectedBody(cols,i)*phase;
    light=mix(light,sky+colour,clamp(cover,0.,1.));opacity=max(opacity,clamp(cover,0.,1.));nearest=dist;
   }
   if(uRings){
@@ -259,12 +275,14 @@ void main(){
     float alpha=1.-exp(-band.x/max(abs(denom),1e-6));
     float lit=0.;
     for(int i=0;i<16;i++){vec3 d=capSample(i,16);if(sphere(p-uRingOrigin,d,uRadius)<0.)lit+=max(0.,dot(uRingNormal,d)*sign(-denom));}
-    vec3 colour=spectralLight(cols,false)*vec3(1.,.96,.88)*band.y*lit/16.;
+    vec4 colour=spectralLight(cols,false)*vec4(1.,.96,.88,.95)*band.y*lit/16.;
     light=mix(light,sky+colour,alpha);opacity=max(opacity,alpha);
    }
   }
  }else opacity=1.;
- gl_FragColor=vec4(light,opacity);
+ // A resolved bright moon or sun still stimulates cones in a dark field.
+ float localRods=uNight*(1.-smoothstep(.05,5.,dot(light.rgb,vec3(.2126,.7152,.0722))));
+ gl_FragColor=vec4(nightVision(light,localRods),opacity);
 }
 `;
 export function createSkyMaterial(){
@@ -279,8 +297,8 @@ export function createSkyMaterial(){
   uRefractionInverse:{value:new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType)},
   uRefractionMin:{value:new THREE.Vector2()},uRefractionSize:{value:1},uRefractionGain:{value:1},uRefractionGradient:{value:0},
   uSkyWidth:{value:1},uSkyHeight:{value:1},uSun:{value:new THREE.Vector3()},uSunRadius:{value:.00465},uRadius:{value:6371},uHeight:{value:.0017},uTemperature:{value:288},
-  uGroundDirect:{value:new THREE.Vector3()},uGroundDiffuse:{value:new THREE.Vector3()},uGroundColour:{value:new THREE.Vector3()},uTerrain:{value:true},uFullAzimuth:{value:false},
-  uGroundLightCount:{value:0},uGroundLights:{value:Array.from({length:13},()=>new THREE.Vector4())},uGroundLighting:{value:Array.from({length:13},()=>new THREE.Vector3())},
+  uNight:{value:0},uGroundDiffuse:{value:new THREE.Vector4()},uTerrain:{value:true},uFullAzimuth:{value:false},
+  uGroundLightCount:{value:0},uGroundLights:{value:Array.from({length:13},()=>new THREE.Vector4())},uGroundLighting:{value:Array.from({length:13},()=>new THREE.Vector4())},
   uProfiles:{value:new THREE.Vector4(8.4,1.2,3,1)},uGaussianPeak:{value:new THREE.Vector2()},
   uGasProfile:{value:new THREE.Vector3()},
   uRings:{value:false},uRingNormal:{value:new THREE.Vector3()},uRingOrigin:{value:new THREE.Vector3()},uBodyCount:{value:0},
@@ -312,6 +330,8 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  for(let i=0;i<BANDS;i++){
   data.set(s.optics.extinction[i].subarray(0,4),i*4);
   data[(3*BANDS+i)*4]=s.optics.extinction[i][4];
+  data[(BANDS+i)*4+3]=s.spectrum[i]*ROD_WEIGHT[i]/Math.PI;
+  data[(2*BANDS+i)*4+3]=s.discRadiance[i]*ROD_WEIGHT[i];
   for(let c=0;c<3;c++) {data[(BANDS+i)*4+c]=s.spectrum[i]*BAND_RGB[i][c]/Math.PI;data[(2*BANDS+i)*4+c]=s.discRadiance[i]*BAND_RGB[i][c];}
  }
  u.uLineDepth.value.image.data=s.optics.lines.depth;u.uLineDepth.value.needsUpdate=true;
@@ -335,6 +355,6 @@ export function bindTransport(u:SkyUniforms,r:TransportResult){
  for(const tex of [u.uSky.value,u.uColumns.value]){tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;}
  u.uSkyWidth.value=r.width;u.uSkyHeight.value=r.height;
  u.uFullAzimuth.value=r.fullAzimuth;u.uGroundLightCount.value=Math.min(13,r.groundLights.length);
- r.groundLights.slice(0,13).forEach((l,i)=>{u.uGroundLights.value[i].set(...l.direction,l.radiusRad);u.uGroundLighting.value[i].fromArray(l.rgb);});
- u.uGroundDirect.value.fromArray(r.groundDirectRGB);u.uGroundDiffuse.value.fromArray(r.groundDiffuseRGB);
+ r.groundLights.slice(0,13).forEach((l,i)=>{u.uGroundLights.value[i].set(...l.direction,l.radiusRad);u.uGroundLighting.value[i].set(...l.rgb,l.scotopic);});
+ u.uGroundDiffuse.value.set(...r.groundDiffuseRGB,r.groundDiffuseScotopic);
 }

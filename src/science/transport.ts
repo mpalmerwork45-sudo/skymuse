@@ -4,6 +4,7 @@ import { BANDS, NM, CIE, reflectance, rgb, planck, type Vec3 } from './spectrum'
 import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySegments, stellarDisc, verticalColumn, heightGrid, DEG, type Column } from './geometry';
 import { solveOrdinates, addDiffuse, azimuthOrders, type DiffuseField, type OpticalLayer } from './ordinates';
 import { emittingLayer, solveLayers } from './twoStream';
+import { scotopic } from './vision';
 import { overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
@@ -17,9 +18,12 @@ export function phaseHG(cos:number,g:number) {
   return (1-g*g)/(4*Math.PI*d*Math.sqrt(d));
 }
 export interface TransportResult {
-  width:number; height:number; radiance:Float32Array; columns:Float32Array;
+  width:number; height:number;
+  /** Linear photopic RGB plus independent scotopic luminance in alpha. */
+  radiance:Float32Array; columns:Float32Array;
   fullAzimuth:boolean;
-  groundLights:{direction:Vec3;radiusRad:number;rgb:Vec3}[];
+  groundLights:{direction:Vec3;radiusRad:number;rgb:Vec3;scotopic:number}[];
+  meanScotopic:number;groundScotopic:number;groundDiffuseScotopic:number;
   diffuseRGB:Vec3; groundRGB:Vec3; groundDirectRGB:Vec3; groundDiffuseRGB:Vec3;
   lux:number; diffuseLux:number; meanLuminance:number; diffuseSpectrum:Float64Array;
   /** Zenith spectral radiance in W m⁻² sr⁻¹ nm⁻¹ for reference checks. */
@@ -227,7 +231,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     s.starAngularDeg>2?quality.discSamples:8);
   const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*8);
   const diffuseSpectrum=new Float64Array(BANDS),zenithSpectrum=new Float64Array(BANDS);
-  let meanLuminance=0,singleLux=0,multipleLux=0,airglowLux=0;
+  let meanLuminance=0,meanScotopic=0,singleLux=0,multipleLux=0,airglowLux=0;
   for(let y=0;y<height;y++) {
     // Quadratically concentrated samples at the horizon, with endpoints included.
     const elevation=(y/(height-1))**2*Math.PI/2;
@@ -264,8 +268,10 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
       const emitted=glow?.(az,L)??0;
       if(y===height-1&&x===0)zenithSpectrum.set(L);
       const colour=rgb(L),offset=(y*width+x)*4;
-      radiance.set([...colour,1],offset);
+      const rod=scotopic(L);
+      radiance.set([...colour,rod],offset);
       const {solidAngle,projectedAngle}=hemisphereCellWeights(x,width,sinLower,sinUpper);
+      meanScotopic+=rod*solidAngle/(2*Math.PI);
       airglowLux+=emitted*projectedAngle;
       for(let i=0;i<BANDS;i++) {
         diffuseSpectrum[i]+=L[i]*projectedAngle;
@@ -281,11 +287,13 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     groundDiffuse[i]=rho[i]*diffuseSpectrum[i]/Math.PI+(emitThermal?(1-rho[i])*s.refraction.gain*planck(NM[i],w.temperatureK):0);
   }
   const groundDirectRGB=rgb(groundDirect),groundDiffuseRGB=rgb(groundDiffuse);
+  const groundDiffuseScotopic=scotopic(groundDiffuse),groundDirectScotopic=scotopic(groundDirect);
   const groundRGB=groundDirectRGB.map((v,i)=>v+groundDiffuseRGB[i]) as Vec3;
   const diffuseLux=diffuseSpectrum.reduce((a,v,i)=>a+v*CIE[i][1],0);
   const twoStreamLux=profile?.down.reduce((a,v,i)=>a+v[0]*CIE[i][1],0)??0;
   return {width,height,radiance,columns,diffuseRGB,groundRGB,groundDirectRGB,groundDiffuseRGB,
-    fullAzimuth:false,groundLights:[{direction:direction(s.sunAzDeg,s.sunElevDeg),radiusRad:s.starAngularDeg*DEG/2,rgb:groundDirectRGB}],
+    meanScotopic,groundScotopic:groundDirectScotopic+groundDiffuseScotopic,groundDiffuseScotopic,
+    fullAzimuth:false,groundLights:[{direction:direction(s.sunAzDeg,s.sunElevDeg),radiusRad:s.starAngularDeg*DEG/2,rgb:groundDirectRGB,scotopic:groundDirectScotopic}],
     lux:s.directLux+diffuseLux,diffuseLux,diffuseSpectrum,zenithSpectrum,meanLuminance,twoStreamLux,singleLux,multipleLux,airglowLux,elapsedMs:performance.now()-start};
 }
 
@@ -311,14 +319,14 @@ export function computeTransport(w:WorldSpec,opts:SkyOptions,quality:Quality=STA
   const width=2*(first.width-1)+1,height=first.height,radiance=new Float32Array(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const phi=2*Math.PI*x/(width-1)+parts[0].azimuth;
-    for(let c=0;c<3;c++)radiance[(y*width+x)*4+c]=parts.reduce((sum,p)=>sum+componentPixel(p.result,phi-p.azimuth,y/(height-1),c),0);
-    radiance[(y*width+x)*4+3]=1;
+    for(let c=0;c<4;c++)radiance[(y*width+x)*4+c]=parts.reduce((sum,p)=>sum+componentPixel(p.result,phi-p.azimuth,y/(height-1),c),0);
   }
   const vector=(key:'diffuseRGB'|'groundRGB'|'groundDirectRGB'|'groundDiffuseRGB'):Vec3=>[0,1,2].map(c=>parts.reduce((sum,p)=>sum+p.result[key][c],0)) as Vec3;
-  const scalar=(key:'lux'|'diffuseLux'|'meanLuminance'|'twoStreamLux'|'singleLux'|'multipleLux')=>parts.reduce((sum,p)=>sum+p.result[key],0);
+  const scalar=(key:'lux'|'diffuseLux'|'meanLuminance'|'meanScotopic'|'groundScotopic'|'groundDiffuseScotopic'|'twoStreamLux'|'singleLux'|'multipleLux')=>parts.reduce((sum,p)=>sum+p.result[key],0);
   const diffuseSpectrum=Float64Array.from({length:BANDS},(_,i)=>parts.reduce((sum,p)=>sum+p.result.diffuseSpectrum[i],0));
   const zenithSpectrum=Float64Array.from({length:BANDS},(_,i)=>parts.reduce((sum,p)=>sum+p.result.zenithSpectrum[i],0));
   return {...first,zenithSpectrum,width,height,radiance,fullAzimuth:true,groundLights:parts.flatMap(p=>p.result.groundLights),diffuseSpectrum,
+    meanScotopic:scalar('meanScotopic'),groundScotopic:scalar('groundScotopic'),groundDiffuseScotopic:scalar('groundDiffuseScotopic'),
     diffuseRGB:vector('diffuseRGB'),groundRGB:vector('groundRGB'),groundDirectRGB:vector('groundDirectRGB'),groundDiffuseRGB:vector('groundDiffuseRGB'),
     lux:scalar('lux'),diffuseLux:scalar('diffuseLux'),meanLuminance:scalar('meanLuminance'),twoStreamLux:scalar('twoStreamLux'),singleLux:scalar('singleLux'),multipleLux:scalar('multipleLux'),elapsedMs:performance.now()-start};
 }
