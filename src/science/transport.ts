@@ -5,6 +5,7 @@ import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySe
 import { lowerIndex } from './sampling';
 import { emittingLayer, solveLayers } from './twoStream';
 import { refractiveIndex } from './refraction';
+import { glowStrip } from './airglow';
 
 export const phaseR = (cos: number, isotropic = 0) =>
   ((1 - isotropic) * 3 * (1 + cos*cos) + 4 * isotropic) / (16 * Math.PI);
@@ -17,7 +18,7 @@ export interface TransportResult {
   lux:number; diffuseLux:number; meanLuminance:number; diffuseSpectrum:Float64Array;
   /** Downwelling flux from the angularly approximate two-stream solution. */
   twoStreamLux:number; elapsedMs:number;
-  singleLux:number; multipleLux:number;
+  singleLux:number; multipleLux:number; airglowLux:number;
 }
 export interface Quality {width:number;height:number;steps:number;layers:number;discSamples:number;}
 export const STANDARD:Quality={width:64,height:40,steps:48,layers:128,discSamples:24};
@@ -92,12 +93,14 @@ export function hemisphereCellWeights(x:number,width:number,sinLower:number,sinU
 function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean):TransportResult {
   const start=performance.now(),opts=s,lookup=getLookup(w,opts.refractionOn!==false),g=lookup.g;
   const {width,height,steps,layers}=quality,p:Vec3=[0,w.radiusKm+(opts.observerHeightKm??.0017),0];
-  const profile=diffuseProfile(w,s,lookup,layers,thermalOn);
+  const only=s.airglow==='only', emitThermal=thermalOn&&!only;
+  const profile=only?null:diffuseProfile(w,s,lookup,layers,emitThermal);
+  const rho=profile?.rho??reflectance(w.surfaceColor,w.groundAlbedo);
   const cap=stellarDisc(direction(0,opts.sunElevDeg),s.starAngularDeg*DEG/2,
     s.starAngularDeg>2?quality.discSamples:8);
   const radiance=new Float32Array(width*height*4),columns=new Float32Array(height*8);
   const diffuseSpectrum=new Float64Array(BANDS);
-  let meanLuminance=0,singleLux=0,multipleLux=0;
+  let meanLuminance=0,singleLux=0,multipleLux=0,airglowLux=0;
   for(let y=0;y<height;y++) {
     // Quadratically concentrated samples at the horizon, with endpoints included.
     const elevation=(y/(height-1))**2*Math.PI/2;
@@ -106,6 +109,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
     for(const q of ray.segments) for(let k=0;k<total.length;k++) total[k]+=q.density[k]*q.ds;
     columns.set(total.slice(0,4),y*4);
     columns[(height+y)*4]=total[4];
+    const glow=thermalOn?glowStrip(w,s,lookup,elevation,total):null;
     const lo=y===0?0:((y-.5)/(height-1))**2*Math.PI/2;
     const hi=y===height-1?Math.PI/2:((y+.5)/(height-1))**2*Math.PI/2;
     const sinLower=Math.sin(lo),sinUpper=Math.sin(hi);
@@ -117,7 +121,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
       // In a spherical atmosphere ray positions, tangent directions and all
       // density samples at this elevation rotate together about the zenith.
       let gasBefore=0;
-      for(const seg of ray.segments) {
+      if(profile)for(const seg of ray.segments) {
         const position:Vec3=[east*seg.p[0],seg.p[1],south*seg.p[0]];
         const tangent:Vec3=[east*seg.direction[0],seg.direction[1],south*seg.direction[0]];
         const dc=seg.density.map(d=>d*seg.ds) as Column;
@@ -143,7 +147,7 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
           const mu=dot(seg.p,seg.direction)/length(seg.p);
           const asym=(tm*s.optics.aerosolG[i]+tc*w.clouds.g)/Math.max(1e-30,tr+tm+tc);
           const multiple=(tr+tm+tc)*((1-asym*mu)*up+(1+asym*mu)*down)/(2*Math.PI);
-          const thermal=thermalOn?Math.max(0,tau-tr-tm-tc)*localIndexSquared*planck(NM[i],w.temperatureK):0;
+          const thermal=emitThermal?Math.max(0,tau-tr-tm-tc)*localIndexSquared*planck(NM[i],w.temperatureK):0;
           const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
           L[i]+=rayGain*atten[i]*(single+multiple+thermal)*integral;
           L1[i]+=rayGain*atten[i]*single*integral;Lm[i]+=rayGain*atten[i]*multiple*integral;
@@ -151,9 +155,11 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
         }
         gasBefore+=dc[0];
       }
+      const emitted=glow?.(az,L)??0;
       const colour=rgb(L),offset=(y*width+x)*4;
       radiance.set([...colour,1],offset);
       const {solidAngle,projectedAngle}=hemisphereCellWeights(x,width,sinLower,sinUpper);
+      airglowLux+=emitted*projectedAngle;
       for(let i=0;i<BANDS;i++) {
         diffuseSpectrum[i]+=L[i]*projectedAngle;
         singleLux+=L1[i]*CIE[i][1]*projectedAngle;
@@ -164,16 +170,16 @@ function integrateLight(w:WorldSpec,s:SkyState,quality:Quality,thermalOn:boolean
   }
   const diffuseRGB=rgb(diffuseSpectrum),groundDirect=new Float64Array(BANDS),groundDiffuse=new Float64Array(BANDS);
   for(let i=0;i<BANDS;i++) {
-    groundDirect[i]=profile.rho[i]*s.directSpectrum[i]/Math.PI;
-    groundDiffuse[i]=profile.rho[i]*diffuseSpectrum[i]/Math.PI+(thermalOn?(1-profile.rho[i])*s.refraction.gain*planck(NM[i],w.temperatureK):0);
+    groundDirect[i]=rho[i]*s.directSpectrum[i]/Math.PI;
+    groundDiffuse[i]=rho[i]*diffuseSpectrum[i]/Math.PI+(emitThermal?(1-rho[i])*s.refraction.gain*planck(NM[i],w.temperatureK):0);
   }
   const groundDirectRGB=rgb(groundDirect),groundDiffuseRGB=rgb(groundDiffuse);
   const groundRGB=groundDirectRGB.map((v,i)=>v+groundDiffuseRGB[i]) as Vec3;
   const diffuseLux=diffuseSpectrum.reduce((a,v,i)=>a+v*CIE[i][1],0);
-  const twoStreamLux=profile.down.reduce((a,v,i)=>a+v[0]*CIE[i][1],0);
+  const twoStreamLux=profile?.down.reduce((a,v,i)=>a+v[0]*CIE[i][1],0)??0;
   return {width,height,radiance,columns,diffuseRGB,groundRGB,groundDirectRGB,groundDiffuseRGB,
     fullAzimuth:false,groundLights:[{direction:direction(s.sunAzDeg,s.sunElevDeg),radiusRad:s.starAngularDeg*DEG/2,rgb:groundDirectRGB}],
-    lux:s.directLux+diffuseLux,diffuseLux,diffuseSpectrum,meanLuminance,twoStreamLux,singleLux,multipleLux,elapsedMs:performance.now()-start};
+    lux:s.directLux+diffuseLux,diffuseLux,diffuseSpectrum,meanLuminance,twoStreamLux,singleLux,multipleLux,airglowLux,elapsedMs:performance.now()-start};
 }
 
 /** Sample an axisymmetric half-sky at an arbitrary azimuth and row coordinate. */

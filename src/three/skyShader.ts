@@ -310,9 +310,9 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  }
  u.uLineDepth.value.image.data=s.optics.lines.depth;u.uLineDepth.value.needsUpdate=true;
  u.uSpectral.value.image.data=data;u.uSpectral.value.needsUpdate=true;
- u.uRings.value=!!w.rings;u.uRingNormal.value.fromArray(a.ringNormal);u.uRingOrigin.value.fromArray(a.ringOrigin);
+ u.uRings.value=!!w.rings&&s.airglow!=='only';u.uRingNormal.value.fromArray(a.ringNormal);u.uRingOrigin.value.fromArray(a.ringOrigin);
  u.uRingOrigin.value.y-=u.uHeight.value;
- u.uBodyCount.value=Math.min(12,a.bodies.length);
+ u.uBodyCount.value=s.airglow==='only'?0:Math.min(12,a.bodies.length);
  const bodyData=new Float32Array(BANDS*12*4);
  a.bodies.slice(0,12).forEach((b,i)=>{
   u.uBodies.value[i].set(b.position[0],b.position[1]-u.uHeight.value,b.position[2],b.radiusKm);

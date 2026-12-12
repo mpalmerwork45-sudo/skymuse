@@ -6,6 +6,7 @@ import { METHANE } from './data/methane';
 import { AU_KM, SUN_KM, NM, OZONE, BANDS, stellarSpectrum, stellarLuminosity, rgb, xyz, type Vec3 } from './spectrum';
 import { observerRayLookup, direction, stellarDisc, DEG, type Column, type RefractionView } from './geometry';
 import type {IncidentLight} from './lighting';
+import type {GlowMode} from './airglow';
 
 export interface ChannelSet { r:number; g:number; b:number; }
 export interface SkyOptions {
@@ -15,6 +16,10 @@ export interface SkyOptions {
   refractionOn?:boolean;
   /** Reflected companion light in the observer's geometric frame. */
   illuminants?:IncidentLight[];
+  /** Isolated airglow is a diagnostic view of emission and its ground reflection. */
+  airglow?: GlowMode;
+  /** High-energy excitation per unit bolometric flux, relative to the solar reference. */
+  uvScale?: number;
 }
 export interface Optics {
   lines: LineAbsorption;
@@ -37,6 +42,7 @@ export interface SkyState extends SkyOptions {
   /** Null if the centre has no primary ray above the planetary limb. */
   sunApparentElevDeg:number|null;
   lights:DirectLight[]; secondaryDirectLux:number;
+  airglowLux?:number;
 }
 export interface DirectLight extends IncidentLight {directSpectrum:Float64Array;directLux:number;}
 const AT_550 = NM.indexOf(550);
@@ -85,12 +91,13 @@ export function transmission(optics:Optics,c:Column|null):Float64Array {
 export function computeSky(w:WorldSpec,o:SkyOptions):SkyState {
   const optics=makeOptics(w,o),spectrum=stellarSpectrum(w.star,w.distanceAU);
   const radius=Math.asin(Math.min(.999,w.star.radiusSun*SUN_KM/(w.distanceAU*AU_KM)));
-  const discRadiance=Float64Array.from(spectrum,e=>e/(Math.PI*Math.sin(radius)**2));
+  const only=o.airglow==='only';
+  const discRadiance=Float64Array.from(spectrum,e=>only?0:e/(Math.PI*Math.sin(radius)**2));
   const observer=observerRayLookup(w,o.observerHeightKm??.0017,o.refractionOn!==false);
   const dir=direction(o.sunAzDeg,o.sunElevDeg);
-  const lights:DirectLight[]=[{name:w.star.name,direction:dir,radiusRad:radius,spectrum},...(o.illuminants??[])].map(source=>{
+  const lights:DirectLight[]=[{name:w.star.name,direction:dir,radiusRad:radius,spectrum},...(only?[]:o.illuminants??[])].map(source=>{
     const directSpectrum=new Float64Array(BANDS);
-    for(const q of stellarDisc(source.direction,source.radiusRad,96)){
+    if(!only)for(const q of stellarDisc(source.direction,source.radiusRad,96)){
       const light=observer.sample(q.dir);if(!light||light.direction[1]<=0)continue;
       for(let i=0;i<BANDS;i++)directSpectrum[i]+=source.spectrum[i]*q.weight*light.focusing*light.direction[1]*Math.exp(-opticalDepth(optics,i,light.columns));
     }
@@ -99,7 +106,7 @@ export function computeSky(w:WorldSpec,o:SkyOptions):SkyState {
   const directSpectrum=new Float64Array(BANDS);
   for(const light of lights)for(let i=0;i<BANDS;i++)directSpectrum[i]+=light.directSpectrum[i];
   const centre=observer.sample(dir);
-  const normal=transmission(optics,centre?.columns??null).map((t,i)=>t*spectrum[i]*(centre?.focusing??0));
+  const normal=transmission(optics,only?null:centre?.columns??null).map((t,i)=>t*spectrum[i]*(centre?.focusing??0));
   const select=(f:(i:number)=>number):ChannelSet=>({r:f(32),g:f(19),b:f(8)});
   const tauR=select(i=>optics.rayleigh[i]),tauM=select(i=>optics.extinction[i][1]);
   const tauA=select(i=>optics.extinction[i][0]-optics.rayleigh[i]+optics.extinction[i][2]+optics.extinction[i][4]+lineDepth(optics.lines,i,1));

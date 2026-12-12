@@ -10,7 +10,7 @@ export function useTransport(world:WorldSpec,options:SkyOptions,scene:SceneSnaps
  const [completed,setCompleted]=useState<(Request&{result:TransportResult})|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState<string|null>(null);
  const worker=useRef<Worker|null>(null),serial=useRef(0),running=useRef(false),pending=useRef<(Request&{id:number})|null>(null);
  const active=useRef<Request|null>(null);
- const key=JSON.stringify([world,options.sunElevDeg,options.sunAzDeg,options.aerosolScale,options.absorptionOn,options.observerHeightKm,options.refractionOn,options.illuminants]);
+ const key=JSON.stringify([world,options.sunElevDeg,options.sunAzDeg,options.aerosolScale,options.absorptionOn,options.observerHeightKm,options.refractionOn,options.illuminants,options.airglow,options.uvScale]);
  useEffect(()=>{
   const w=new Worker(new URL('./sky.worker.ts',import.meta.url),{type:'module'});worker.current=w;
   const send=()=>{if(pending.current){active.current=pending.current;w.postMessage(pending.current);pending.current=null;running.current=true;}};

@@ -19,6 +19,10 @@ The initial scene is Earth at a manually selected +2° geometric stellar elevati
 
 Illuminated moons and parent planets also light the sky and ground. Their contribution follows their phase, size, distance, assumed spectral reflectance and eclipses; **Reflected body direct** shows their direct horizontal illuminance. Date/location controls orient the companions even in manual stellar mode. Their materials and the secondary illumination remain idealized Lambertian approximations.
 
+## See the upper atmosphere
+
+On Earth or Mars, open **Display → Upper atmosphere**. **Full sky** includes airglow at its physical scale. **Airglow only** boosts exposure and isolates the emission. Try Earth at +45° for oxygen dayglow, −7° for sodium resonance fluorescence in twilight and −25° for nightglow. The **UV / EUV activity** control varies the prompt oxygen component. The visible sodium pump and background nightglow respond separately. [Emission data and limits](docs/sky-realism-audit/README.md#upper-atmosphere-light)
+
 ## Earth around other stars
 
 Under **Earth**, choose a K5V, M3V, F5V or A5V star. All four comparisons keep Earth's atmosphere and surface and receive the same total stellar irradiance, 80% of Earth's. The F and A stars have larger radii than the Sun and sit farther away at 2.121 and 3.930 AU. The **Physics** readout gives the habitable-zone interval from the climate fit appropriate to each stellar temperature. [Model notes](docs/science-model.md#earth-comparisons-around-other-stars)

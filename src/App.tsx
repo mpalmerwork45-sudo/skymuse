@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import SkyView,{type ViewState} from './three/SkyView';
 import {WORLDS} from './science/worlds';
 import {computeSky} from './science/atmosphere';
+import {glowModel,type GlowMode} from './science/airglow';
 import {hasPlanetaryEphemeris,observe,type Observation} from './science/astronomy';
 import {useTransport} from './science/useTransport';
 import {companionIlluminants} from './science/lighting';
@@ -20,6 +21,7 @@ export default function App(){
  const [editorOpen,setEditorOpen]=useState(false),[storageNotice,setStorageNotice]=useState('');
  const [sunElev,setSunElev]=useState(2),[sunAz,setSunAz]=useState(90),[aerosol,setAerosol]=useState(1);
  const [dustOn,setDustOn]=useState(true),[cloudsOn,setCloudsOn]=useState(true),[absorption,setAbsorption]=useState(true);
+ const [glow,setGlow]=useState<GlowMode>('on'),[uv,setUv]=useState(1);
  const [refraction,setRefraction]=useState(true);
  const [adaptColours,setAdaptColours]=useState(true);
  const [eye,setEye]=useState(true),[exposure,setExposure]=useState(1),[view,setView]=useState(DEFAULT_VIEW);
@@ -30,23 +32,24 @@ export default function App(){
  const astronomy=useMemo(()=>observe(base,observation,sunElev,sunAz),[base,observation,sunElev,sunAz]);
  const world=useMemo(()=>({...base,distanceAU:astronomy.distanceAU,clouds:cloudsOn?base.clouds:{...base.clouds,opticalDepth:0}}),[base,astronomy.distanceAU,cloudsOn]);
  const illuminants=useMemo(()=>companionIlluminants(world,astronomy),[world,astronomy]);
- const options=useMemo(()=>({sunElevDeg:astronomy.sunElevDeg,sunAzDeg:astronomy.sunAzDeg,aerosolScale:dustOn?aerosol:0,absorptionOn:absorption,eyeAdapted:eye,exposure,refractionOn:refraction,illuminants}),[astronomy.sunElevDeg,astronomy.sunAzDeg,dustOn,aerosol,absorption,eye,exposure,refraction,illuminants]);
+ const airglow=glowModel(world)?glow:'off',uvScale=airglow==='off'?1:uv;
+ const options=useMemo(()=>({sunElevDeg:astronomy.sunElevDeg,sunAzDeg:astronomy.sunAzDeg,aerosolScale:dustOn?aerosol:0,absorptionOn:absorption,eyeAdapted:eye,exposure,refractionOn:refraction,illuminants,airglow,uvScale}),[astronomy.sunElevDeg,astronomy.sunAzDeg,dustOn,aerosol,absorption,eye,exposure,refraction,illuminants,airglow,uvScale]);
  const state=useMemo(()=>computeSky(world,options),[world,options]);
  const transport=useTransport(world,options,{astronomy,observation});
  const renderedWorld=transport.completed?.world??world;
  const renderedSky=useMemo(()=>computeSky(renderedWorld,{...(transport.completed?.options??options),eyeAdapted:eye,exposure}),[renderedWorld,transport.completed,options,eye,exposure]);
  const renderedScene=!transport.current&&transport.completed?transport.completed.scene:{astronomy,observation};
- const sky=useMemo(()=>({...state,lux:transport.result?.lux??state.lux,diffuseLux:transport.result?.diffuseLux??0}),[state,transport.result]);
+ const sky=useMemo(()=>({...state,lux:transport.result?.lux??state.lux,diffuseLux:transport.result?.diffuseLux??0,airglowLux:transport.result?.airglowLux??0}),[state,transport.result]);
  useEffect(()=>{if(!play||observation.mode!=='ephemeris')return;const id=setInterval(()=>setObservation(o=>({...o,date:new Date(Date.parse(o.date)+600000).toISOString()})),3000);return()=>clearInterval(id);},[play,observation.mode]);
  const selectWorld=(id:string)=>{
-  setWorldId(id);setPlay(false);setView({...DEFAULT_VIEW});
+  setWorldId(id);setPlay(false);setGlow(g=>g==='only'?'on':g);setView({...DEFAULT_VIEW});
   const selected=id===CUSTOM_WORLD_ID?customWorld:WORLDS.find(w=>w.id===id);
   if(id==='saturn')setObservation(o=>({...o,latitude:20}));
   if(!selected||!hasPlanetaryEphemeris(selected))setObservation(o=>({...o,mode:'manual'}));
  };
  const applyCustomWorld=(draft:CustomWorldDraft)=>{
   if(!resolveCustomWorld(draft).world)return;
-  setCustomDraft(draft);setWorldId(CUSTOM_WORLD_ID);setPlay(false);
+  setGlow('on');setCustomDraft(draft);setWorldId(CUSTOM_WORLD_ID);setPlay(false);
   setSunElev(astronomy.sunElevDeg);setSunAz(astronomy.sunAzDeg);
   setObservation(o=>({...o,mode:'manual'}));
   setAerosol(1);setDustOn(true);setCloudsOn(true);setAbsorption(true);
@@ -63,6 +66,7 @@ export default function App(){
     <p className="mt-1 text-xs"><strong>{base.name}</strong> · {world.star.name} · {world.distanceAU.toPrecision(4)} AU · {Number(world.pressureBar.toPrecision(4))} bar</p>
     <p className="mt-1 text-[11px] text-neutral-400">{base.blurb}</p>
     <p className="mt-1 text-[10px] text-amber-200/80">{base.provenance.status}{transport.busy?' · Calculating atmosphere…':''}</p>
+    {airglow==='only'&&<p className="text-[11px] text-amber-200">Airglow only · amplified for inspection <button className="ml-1 underline" onClick={()=>setGlow('on')}>Full sky</button></p>}
     {transport.error&&<p role="alert" className="text-xs text-red-300">Atmosphere calculation failed: {transport.error}</p>}
     {storageNotice&&<p role="status" className="mt-1 text-[10px] text-amber-200">{storageNotice}</p>}
    </div>
@@ -73,7 +77,7 @@ export default function App(){
    </div></div>
   </div>
   <div className="absolute left-3 top-56 sm:top-40"><WorldPanel worldId={base.id} customWorld={customWorld} onSelect={selectWorld} open={worldsOpen} onToggle={()=>setWorldsOpen(false)}/></div>
-  {displayOpen&&<div className="absolute right-3 top-56 sm:top-32"><DisplayPanel adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
+  {displayOpen&&<div className="absolute right-3 top-56 sm:top-32"><DisplayPanel onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
   <section aria-label="Observation" className="absolute bottom-3 left-1/2 w-[min(96vw,780px)] -translate-x-1/2 rounded-lg border border-white/10 bg-neutral-950/90 px-3 py-2 backdrop-blur">
    <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px]">
     <label>Geometry <select aria-label="Geometry mode" className="ml-1 rounded bg-neutral-800 p-1" value={observation.mode} onChange={e=>{setPlay(false);setObservation(o=>({...o,mode:e.target.value as Observation['mode']}));}}><option value="manual">Manual stellar position</option>{astronomy.hasEphemeris&&<option value="ephemeris">Date and location</option>}</select></label>

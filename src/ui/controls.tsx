@@ -7,6 +7,7 @@ import { WORLD_GROUPS, WORLDS, type WorldSpec } from '../science/worlds';
 import type { SkyState } from '../science/atmosphere';
 import type { ViewState } from '../three/SkyView';
 import modelNotesUrl from '../../docs/science-model.md?url';
+import { glowModel, type GlowMode } from '../science/airglow';
 import { idealGasDensity } from '../science/customWorld';
 
 /* ---------- primitives ---------- */
@@ -135,18 +136,35 @@ export function WorldPanel(props: { worldId: string; customWorld?: WorldSpec; on
 }
 
 
-export function DisplayPanel(p:{adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
- const s=p.sky;
+export function DisplayPanel(p:{onGlow:(mode:GlowMode)=>void;onUv:(scale:number)=>void;adaptColours:boolean;onAdaptColours:(value:boolean)=>void;calculating:boolean;world:WorldSpec;sky:SkyState;aerosol:number;dustOn:boolean;cloudsOn:boolean;absorption:boolean;refraction:boolean;eye:boolean;exposure:number;fisheye:boolean;terrain:boolean;teleOpen:boolean;onAerosol:(v:number)=>void;onDust:(v:boolean)=>void;onClouds:(v:boolean)=>void;onAbsorption:(v:boolean)=>void;onRefraction:(v:boolean)=>void;onEye:(v:boolean)=>void;onExposure:(v:number)=>void;onFisheye:(v:boolean)=>void;onTerrain:(v:boolean)=>void;onTele:()=>void}) {
+ const s=p.sky,model=glowModel(p.world),only=s.airglow==='only';
  return <Panel title="ATMOSPHERE & DISPLAY" className="w-64 max-h-[60vh] overflow-y-auto">
-  <div className="mb-2 flex gap-1">{[[true,'Adapted display'],[false,'Fixed camera']].map(([value,label])=><button key={String(label)} className={`rounded px-2 py-1 text-xs ${p.eye===value?'bg-amber-400/20 text-amber-100':'text-neutral-400'}`} onClick={()=>p.onEye(value as boolean)}>{label}</button>)}</div>
+  {!only&&<><div className="mb-2 flex gap-1">{[[true,'Adapted display'],[false,'Fixed camera']].map(([value,label])=><button key={String(label)} className={`rounded px-2 py-1 text-xs ${p.eye===value?'bg-amber-400/20 text-amber-100':'text-neutral-400'}`} onClick={()=>p.onEye(value as boolean)}>{label}</button>)}</div>
   <p className="mb-2 text-[10px] text-neutral-400">Approximate visual adaptation on an SDR screen.</p>
-  {p.eye&&<Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>}
+  {p.eye&&<Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>}</>}
   <Slider label="Exposure" value={Math.log2(p.exposure)} min={-6} max={6} step={.25} display={`${Math.log2(p.exposure).toFixed(2)} stops`} onChange={v=>p.onExposure(2**v)}/>
   <Toggle label="Haze / dust" checked={p.dustOn} onChange={p.onDust}/>
   <Slider label="Aerosol column" value={p.aerosol} min={0} max={4} step={.05} unit="×" onChange={p.onAerosol}/>
   <Toggle label="Prescribed cloud layer" checked={p.cloudsOn} onChange={p.onClouds}/>
   <Toggle label="Molecular absorption" checked={p.absorption} onChange={p.onAbsorption}/>
   <Toggle label="Atmospheric refraction" checked={p.refraction} onChange={p.onRefraction}/>
+  {model&&<fieldset className="my-2 space-y-2 rounded-md border border-white/10 px-2 pb-2 text-xs">
+   <legend className="px-1 text-amber-100">Upper atmosphere</legend>
+   <label className="flex items-center justify-between">Airglow
+    <select aria-label="Airglow" className="rounded bg-neutral-800 p-1" value={s.airglow??'on'} onChange={e=>p.onGlow(e.target.value as GlowMode)}>
+     <option value="on">Full sky</option><option value="only">Airglow only</option><option value="off">Off</option>
+    </select>
+   </label>
+   {s.airglow!=='off'&&<>
+    <label className="flex items-center justify-between">UV / EUV activity
+     <select aria-label="UV / EUV activity" className="rounded bg-neutral-800 p-1" value={s.uvScale} onChange={e=>p.onUv(Number(e.target.value))}>
+      {[0,.1,.3,1,3,10,30,100].map(v=><option key={v} value={v}>{v}×</option>)}
+     </select>
+    </label>
+    <p className="text-[10px] text-neutral-400">{model==='earth'?'Earth model with oxygen, sodium and nightglow.':'Mars model with oxygen from CO₂.'} UV changes oxygen dayglow relative to solar activity at equal total flux. Large factors are experiments.</p>
+    {only&&<p className="text-[10px] text-amber-100">{!p.calculating&&!s.airglowLux?'No emission in this view.':'Enhanced exposure and colour show the emission alone.'}</p>}
+   </>}
+  </fieldset>}
   <Toggle label="180° equidistant fisheye" checked={p.fisheye} onChange={p.onFisheye}/>
   <Toggle label="Illustrative terrain" checked={p.terrain} onChange={p.onTerrain}/>
   <button className="mt-2 w-full border-t border-white/10 pt-2 text-left text-xs" aria-expanded={p.teleOpen} onClick={p.onTele}>Physics {p.teleOpen?'−':'+'}</button>
@@ -157,6 +175,7 @@ export function DisplayPanel(p:{adaptColours:boolean;onAdaptColours:(value:boole
    ['Cloud extinction τ',String(Number(p.world.clouds.opticalDepth.toPrecision(3)))],['Ozone column',`${p.world.ozoneDU.toFixed(0)} DU`],
    ['Bolometric stellar flux',`${s.fluxWm2.toPrecision(4)} W/m²`],['Direct horizontal',`${s.directLux.toPrecision(3)} lx`],
    ['Reflected body direct',`${s.secondaryDirectLux.toPrecision(3)} lx`],
+   ...(model ? [['Airglow horizontal',`${Number((1000*(s.airglowLux??0)).toPrecision(3))} mlx`]] : []),
    ['Diffuse horizontal',`${s.diffuseLux.toPrecision(3)} lx`],['Total horizontal',`${s.lux.toPrecision(4)} lx`],
    ['Stellar diameter',`${s.starAngularDeg.toFixed(3)}°`],
    ['Star true / apparent elevation',`${s.sunElevDeg.toFixed(2)}° / ${s.sunApparentElevDeg===null?'centre occluded':s.sunApparentElevDeg.toFixed(2)+'°'}`],
@@ -167,7 +186,7 @@ export function DisplayPanel(p:{adaptColours:boolean;onAdaptColours:(value:boole
   ].map(([name,value])=><div className="flex justify-between gap-2" key={name}><dt className="text-neutral-400">{name}</dt><dd className="font-mono text-neutral-200">{p.calculating?'…':value}</dd></div>)}</dl>}
   <details className="mt-3 text-[10px] text-neutral-400"><summary className="cursor-pointer text-amber-100">Evidence and model limits</summary>
    <p className="my-2 text-neutral-200">{p.world.provenance.status}</p><p>{p.world.provenance.assumptions}</p>
-   <p className="my-2">48 spectral bands; spherical primary-ray refraction and single scattering, with approximate hemispheric multiple scattering. Refraction uses a single reference wavelength and prescribed density profiles. Stellar catalogue is incomplete, especially from distant systems. Diffuse Milky Way, airglow and weather are not reconstructed.</p>
+   <p className="my-2">48 spectral bands; spherical primary-ray refraction and single scattering, with approximate hemispheric multiple scattering. Refraction uses a single reference wavelength and prescribed density profiles. Stellar catalogue is incomplete, especially from distant systems. Earth and Mars airglow use reference layers. Stellar UV activity, diffuse Milky Way light and local weather are unknown.</p>
    {p.world.provenance.sources.map(source=><a key={source.url} className="my-1 block underline" href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}
    <a className="my-2 block underline text-amber-100" href={modelNotesUrl} target="_blank" rel="noreferrer">Full model notes, sources and limitations</a>
    <a className="block underline" href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noreferrer">Star data: HYG / David Nash · CC BY-SA 4.0</a>

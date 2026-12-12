@@ -49,7 +49,9 @@ export default function SkyView(props:SkyViewProps){
     updateSkyUniforms(sky.uniforms,p.world,p.sky,p.astronomy);
    }
    if(lastAstro!==p.astronomy||lastWorld!==p.world.id){lastAstro=p.astronomy;lastWorld=p.world.id;dirty=true;if(p.transport)updateSkyUniforms(sky.uniforms,p.world,p.sky,p.astronomy);}
-   if(dirty&&rows&&p.transport){
+   const isolated=p.sky.airglow==='only';
+   stars.points.visible=!isolated;
+   if(dirty&&rows&&p.transport&&!isolated){
     const data=starAttributes(rows,p.world,p.sky,p.astronomy,p.observation,p.transport);
     stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,3));dirty=false;
    }
@@ -59,16 +61,17 @@ export default function SkyView(props:SkyViewProps){
    sky.uniforms.uTerrain.value=p.view.terrain&&!p.world.horizonDiffuse;
    if(p.transport){
     const field=.5*(p.transport.meanLuminance+Math.max(0,luminance(p.transport.groundRGB)));
-    const wanted=displayGain(field,p.sky.eyeAdapted);
+    const wanted=isolated?.18/Math.max(1e-7,field):displayGain(field,p.sky.eyeAdapted);
     // Bright adaptation is fast; dark adaptation is deliberately slower.
     const tau=wanted<gain?.7:5;
     if(first){gain=wanted;first=false;}else gain=Math.exp(Math.log(gain)+(Math.log(wanted)-Math.log(gain))*(1-Math.exp(-dt/tau)));
-    if(!p.sky.eyeAdapted)gain=wanted;
+    if(isolated||!p.sky.eyeAdapted)gain=wanted;
+    if(isolated)first=true;
     const illum=p.transport.diffuseRGB.map((v,i)=>v+p.sky.directHorizontalRGB[i]);
     const targetWhite=adaptingWhite(illum);
     white.lerp(targetWhite,1-Math.exp(-dt/3));display.uniforms.uWhite.value.copy(white);
-    display.uniforms.uAdaptation.value=p.sky.eyeAdapted&&p.adaptColours!==false?.75:0;
-    display.uniforms.uNight.value=p.sky.eyeAdapted?Math.max(0,Math.min(1,(Math.log10(3)-Math.log10(Math.max(.0001,field)))/4)):0;
+    display.uniforms.uAdaptation.value=!isolated&&p.sky.eyeAdapted&&p.adaptColours!==false?.75:0;
+    display.uniforms.uNight.value=!isolated&&p.sky.eyeAdapted?Math.max(0,Math.min(1,(Math.log10(3)-Math.log10(Math.max(.0001,field)))/4)):0;
    }
    display.uniforms.uGain.value=gain*p.sky.exposure;
    renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
