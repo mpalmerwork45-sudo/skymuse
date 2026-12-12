@@ -201,7 +201,7 @@ Run `node tests/eclipse.test.mjs` for disc normalization, analytic overlap and a
 
 ### The dark circle overhead
 
-The [original upward view](venus-before.png) showed a dark disc centred on the zenith. A local approximation to refractive bending extrapolated a second intersection with the ground thousands of kilometres away. Even rays escaping the atmosphere could hit this fictitious ground. The shader now respects the full spherical trace and restricts the terrain approximation to 35 km. [The same view after the geometric fix](venus-overhead.png) isolates that change, before recalibrating the colour. The browser regression scans the central cap in both projections, with and without terrain. A real feature of strong refraction remains. In the model a grazing ray can turn back toward the ground.
+The [original upward view](venus-before.png) showed a dark disc centred on the zenith. A local approximation to refractive bending extrapolated a second intersection with the ground thousands of kilometres away. Even rays escaping the atmosphere could hit this fictitious ground. The shader now respects the full spherical trace and restricts the terrain approximation to 35 km. [The same view after the geometric fix](venus-overhead.png) isolates that change, before recalibrating the colour. The [current view directly overhead](venus-zenith.png) also includes the density and colour revisions. At a solar elevation of 2° the adapted display gives sRGB (161, 150, 135) at the centre and (160, 149, 134) about 15° away. The browser regression scans the central cap in both projections, with and without terrain. A real feature of strong refraction remains. In the model a grazing ray can turn back toward the ground.
 
 ### Density and daylight
 

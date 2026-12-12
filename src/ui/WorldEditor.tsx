@@ -135,7 +135,13 @@ export default function WorldEditor(p: {
               {number('gravityMs2', 'Surface gravity (m/s²)', .1, 300)}
             </div>
             {number('temperatureK', 'Temperature (K)', 30, 4000)}
-            <p className="text-[11px] text-neutral-400">A prescribed isothermal atmosphere and surface. The editor does not calculate climate or chemical equilibrium.</p>
+            <p className="text-[11px] text-neutral-400" aria-live="polite">
+              {result.world?.densityProfile==='us76'?'Earth’s standard vertical density profile is active.':
+               result.world?.densityProfile==='vira'?'Venus’s reference density and temperature layers and the Venera 11 absorption estimate are active.':
+               vacuum?'This temperature sets the lower boundary of an airless world.':
+               result.world?'Gas density decreases with altitude at a uniform temperature.':'Enter valid settings to check the vertical profile.'}
+              {' '}Temperature is prescribed. The editor does not calculate climate or chemical equilibrium.
+            </p>
             <label className="block text-xs text-neutral-300">Lower boundary
               <select aria-label="Lower boundary" className={inputClass} value={draft.cloudSurface ? 'cloud' : 'solid'} onChange={event => field('cloudSurface', event.target.value === 'cloud')}>
                 <option value="solid">Solid surface</option><option value="cloud">Cloud level (gas giant)</option>

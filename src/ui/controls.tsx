@@ -160,7 +160,7 @@ export function DisplayPanel(p:{glare:boolean;onGlare:(value:boolean)=>void;nigh
   {p.eye&&<>
    <Toggle label="Adapt white balance to star" checked={p.adaptColours} onChange={p.onAdaptColours}/>
    <Toggle label="Stellar glare" checked={p.glare} onChange={p.onGlare}/>
-   <p className="mb-2 text-[10px] text-neutral-400">Light scattered inside the eye reduces contrast near the star. This leaves measured lux unchanged.</p>
+   <p className="mb-2 text-[10px] text-neutral-400">Light scattered inside the eye reduces contrast near the star. This leaves the calculated lux unchanged.</p>
   </>}</>}
   <Slider label="Exposure" value={Math.log2(p.exposure)} min={-6} max={6} step={.25} display={`${Math.log2(p.exposure).toFixed(2)} stops`} onChange={v=>p.onExposure(2**v)}/>
   {p.world.aerosol.density>0&&<><Toggle label="Haze / dust" checked={p.dustOn} onChange={p.onDust}/>
@@ -191,7 +191,7 @@ export function DisplayPanel(p:{glare:boolean;onGlare:(value:boolean)=>void;nigh
   <button className="mt-2 w-full border-t border-white/10 pt-2 text-left text-xs" aria-expanded={p.teleOpen} onClick={p.onTele}>Physics {p.teleOpen?'−':'+'}</button>
   {p.teleOpen&&<dl className="mt-2 space-y-1 text-[10px]">{[
    ['Gas mixture by volume',composition(p.world)],
-   ['Density profile',p.world.densityProfile==='us76'?'US Standard 1976':p.world.densityProfile==='vira'?'Venus reference':'Isothermal'],
+   ['Density profile',p.world.pressureBar===0?'Vacuum':p.world.densityProfile==='us76'?'US Standard 1976':p.world.densityProfile==='vira'?'Venus reference':'Isothermal'],
    ['Boundary temperature',p.world.temperatureK.toFixed(1)+' K'],
    ['Radius / gas scale height',`${p.world.radiusKm.toLocaleString()} / ${p.world.scaleHeightKm.toPrecision(3)} km`],
    ['Pressure / ideal density',`${p.world.pressureBar.toPrecision(3)} bar / ${idealGasDensity(p.world.pressureBar,p.world.molarMass,p.world.temperatureK).toPrecision(3)} kg/m³`],
