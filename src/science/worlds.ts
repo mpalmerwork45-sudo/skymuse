@@ -107,7 +107,7 @@ const PRESETS: Preset[] = [
   {
     id: 'earth', name: 'Earth', group: 'Solar System',
     blurb: 'Sunlight scattered by nitrogen and oxygen gives clear Earth skies their daytime blue.',
-    star: SOL, distanceAU: 1, pressureBar: 1.013, scaleHeightKm: 8.4, gravityMs2: 9.81, molarMass: 28.97,
+    star: SOL, distanceAU: 1, pressureBar: 1.013, scaleHeightKm: 8.314462618*288.15/(28.97*9.81), gravityMs2: 9.81, molarMass: 28.97,
     gases: { n2: 0.78, o2: 0.21, ar: 0.01 },
     aerosol: { name: 'Background sulfate + water', density: 0.06, g: 0.65, albedo: 0.95, angstrom: 1.3, tint: [1, 0.98, 0.95] },
     // Local visible reflectance for mixed vegetation and soil. Planetary
@@ -339,6 +339,8 @@ export interface WorldSpec extends Omit<Preset, 'star'> {
   clouds: CloudSpec;
   temperatureK: number;
   provenance: Provenance;
+  /** Terrestrial temperature layers in place of an isothermal density profile. */
+  standardAir?: boolean;
   /** Conservative one-Earth-mass habitable-zone limits for comparison presets. */
   habitableZone?: HabitableZone;
 }
@@ -365,7 +367,7 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
   const luminosity = p.star.radiusSun ** 2 * (p.star.tempK / 5772) ** 4;
   return {
     ...base, star: {...p.star, spectrum: p.star.spectrum ?? 'blackbody', luminosity}, radiusKm: RADII[p.id] ?? 6371,
-    ozoneDU: p.ozoneDU,
+    ozoneDU: p.ozoneDU, standardAir: p.id==='earth',
     aerosolHeightKm: p.id === 'earth' ? 1.2 : p.id === 'pluto' ? 50 : p.id === 'titan' ? 40 : Math.max(1,p.scaleHeightKm*.55),
     clouds: {opticalDepth:cloud[0], centreKm:cloud[1], sigmaKm:cloud[2], singleScatteringAlbedo:cloud[3], g:.85},
     temperatureK: p.id === 'wasp-12b' ? 2500 : p.id === 'venus' ? 735 : p.scaleHeightKm*1000*p.molarMass/1000*p.gravityMs2/8.314462618,
@@ -377,7 +379,9 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
         : [{label:'JPL physical parameters',url:'https://ssd.jpl.nasa.gov/planets/phys_par.html'},
            {label:'JPL satellite parameters',url:'https://ssd.jpl.nasa.gov/sats/phys_par/'}],
       assumptions: (fictional ? 'All planetary and stellar parameters are authored assumptions. ' : exoplanet ? 'Atmosphere, weather, rotation, observer frame and surface are assumed. A PHOENIX stellar atmosphere represents the host spectrum. ' : '') +
-        'Spherical exponential gas and haze profiles; prescribed cloud layer. Aerosol optical properties and surface reflectance are approximate. See model notes for accuracy limits.',
+        (p.id==='earth'?'U.S. Standard Atmosphere density profile with exponential haze. ':
+        'Spherical exponential gas and haze profiles with prescribed cloud layer. ') +
+        'Aerosol optical properties and surface reflectance are approximate. See model notes for accuracy limits.',
     },
   };
 });

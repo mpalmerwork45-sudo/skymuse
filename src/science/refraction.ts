@@ -1,4 +1,4 @@
-/** Achromatic primary-ray refraction through a spherical, exponential gas.
+/** Achromatic primary-ray refraction through a spherical gas profile.
  * Distances are km. The Lorentz–Lorenz factor follows gas number density.
  * Ray integration preserves Bouguer's invariant n(r) r sin(zenith angle).
  * Sources, reference conditions and approximation limits: docs/science-model.md.
@@ -6,6 +6,7 @@
 import type { WorldSpec } from './worlds';
 import type { Vec3 } from './spectrum';
 import { add, sub, dot, scale, length, unit, cross } from './vectors';
+import { airDensityRatio, airLogGradient } from './vertical';
 import { mergeGrid } from './sampling';
 
 export const REFRACTION_WAVELENGTH_NM = 589;
@@ -37,18 +38,19 @@ export interface RefractiveProfile {
   radius: number;
   top: number;
   gasH: number;
+  standardAir?: boolean;
   refractiveQ0: number;
   samplingHeights?: number[];
 }
 
 export function refractiveIndex(g: RefractiveProfile, heightKm: number): number {
-  const q = g.refractiveQ0 * Math.exp(-Math.max(0, heightKm) / g.gasH);
+  const q = g.refractiveQ0 * (g.standardAir ? airDensityRatio(heightKm) : Math.exp(-Math.max(0, heightKm) / g.gasH));
   return Math.sqrt((1 + 2*q) / (1 - q));
 }
 /** Radial derivative of ln n, per km. */
 export function refractiveGradient(g: RefractiveProfile, heightKm: number): number {
-  const q = g.refractiveQ0 * Math.exp(-Math.max(0, heightKm) / g.gasH);
-  return -q / g.gasH * (1 / (1 + 2*q) + .5 / (1 - q));
+  const q = g.refractiveQ0 * (g.standardAir ? airDensityRatio(heightKm) : Math.exp(-Math.max(0, heightKm) / g.gasH));
+  return q * (g.standardAir ? airLogGradient(heightKm) : -1/g.gasH) * (1 / (1 + 2*q) + .5 / (1 - q));
 }
 const nr = (g: RefractiveProfile, r: number) => r * refractiveIndex(g, r - g.radius);
 const criticalCache = new WeakMap<RefractiveProfile, number>();

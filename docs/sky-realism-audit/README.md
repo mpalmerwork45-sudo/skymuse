@@ -12,11 +12,11 @@ The [ASTM G173 reference](https://www.nlr.gov/grid/solar-resource/spectra-am1.5)
 
 | Measure | ASTM G173 | Simulator |
 | --- | ---: | ---: |
-| Normal illuminance, lux | 97,142 | 97,515 |
-| 440 nm transmission | 0.601 | 0.599 |
+| Normal illuminance, lux | 97,142 | 97,486 |
+| 440 nm transmission | 0.601 | 0.598 |
 | 550 nm | 0.732 | 0.737 |
-| 580 nm | 0.734 | 0.744 |
-| 630 nm | 0.768 | 0.782 |
+| 580 nm | 0.734 | 0.743 |
+| 630 nm | 0.768 | 0.781 |
 | 650 nm | 0.801 | 0.809 |
 | 680 nm | 0.847 | 0.850 |
 | 690 nm | 0.750 | 0.764 |
@@ -31,7 +31,7 @@ The reference is direct plus circumsolar light. The simulation reports the direc
 
 Within each band the calculation averages transmission over wavelength before converting to optical depth with `−ln(⟨T⟩)`. That matters when some lines are saturated and the adjacent wavelengths still transmit freely. Each gas has 21 tabulated columns from 10²³ to 10³³ molecules/m². At runtime the code interpolates log effective cross sections in log pressure, temperature and log column. It uses half the surface pressure, the mass-weighted mean for a hydrostatic column, and the prescribed temperature. Values outside the grid use the nearest temperature, pressure or effective cross section. Gases with unresolved lines are assumed to overlap statistically independently. The atmosphere is vertically well mixed.
 
-An observer ray uses the difference in cumulative optical depth between segment boundaries. Direct illumination at a single scatter also includes the camera-side path when evaluating line saturation. The diffuse solver uses a vertical overlying column for diffuse layer opacities. This cannot track the full spectral correlations of successive scatterings. The browser, catalogue stars and numerical solver use the same slant-column table. The oxygen-pair contribution is independent. Its vertical number integral is `N(O₂)²/(2H)`, and the local profile falls off with scale height `H/2`. Mean oxygen-pair cross sections in a band remain approximate in the strongest optically thick features.
+An observer ray uses the difference in cumulative optical depth between segment boundaries. Direct illumination at a single scatter also includes the camera-side path when evaluating line saturation. The diffuse solver uses a vertical overlying column for diffuse layer opacities. This cannot track the full spectral correlations of successive scatterings. The browser, catalogue stars and numerical solver use the same slant-column table. The oxygen-pair contribution is independent. Earth uses the integrated square of the terrestrial density profile. For an exponential profile the vertical number integral is `N(O₂)²/(2H)`, and the local profile falls off with scale height `H/2`. Mean oxygen-pair cross sections in a band remain approximate in the strongest optically thick features.
 
 ### Rebuild the absorption table
 
@@ -97,4 +97,4 @@ Run `node docs/sky-realism-audit/check-disort.mjs` for the end-to-end comparison
 
 ### Clear-sky field comparison
 
-The [Cornell comparison](../stellar-sky-audit/measured-zenith.md) exercises actual measured spectra. The zenith luminance errors in three clear skies were +16.1%, −11.9% and −0.9%. The largest error in azimuth-averaged radiance at 33.75° elevation was +26.8% with a low Sun. The fixed atmosphere, local ground cover, angular sampling and measurement times matter. The linked comparison includes sensitivity checks for aerosol amount and visible surface reflectance.
+The [Cornell comparison](../stellar-sky-audit/measured-zenith.md) exercises actual measured spectra. The zenith luminance errors in three clear skies were +15.6%, −11.9% and −0.8%. The largest error in azimuth-averaged radiance at 33.75° elevation was +26.4% with a low Sun. The fixed atmosphere, local ground cover, angular sampling and measurement times matter. The linked comparison includes sensitivity checks for aerosol amount and visible surface reflectance.

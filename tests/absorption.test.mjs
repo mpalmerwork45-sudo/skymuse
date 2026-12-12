@@ -29,7 +29,7 @@ test('saturated molecular lines depend on total path, independently of the numbe
 });
 
 test('O₂ pairs follow the density squared and have separate slant and vertical columns', () => {
-  const earth = world('earth'), g = m.atmosphereGeometry(earth,false);
+  const earth = {...world('earth'),standardAir:false}, g = m.atmosphereGeometry(earth,false);
   const a = m.makeOptics(earth,options), b = m.makeOptics({...earth,pressureBar:earth.pressureBar*2},options);
   const peak = at(580);
   assert.ok(a.extinction[peak][4]>.008 && a.extinction[peak][4]<.010);

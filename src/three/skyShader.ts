@@ -35,6 +35,7 @@ uniform float uRefractionSize,uRefractionGain,uRefractionGradient;
 uniform float uSkyWidth,uSkyHeight,uSunRadius,uRadius,uHeight,uTemperature;
 uniform vec3 uSun,uGroundDirect,uGroundDiffuse,uGroundColour;
 uniform vec4 uProfiles;
+uniform vec3 uGasProfile;
 uniform vec2 uGaussianPeak;
 uniform bool uTerrain,uRings,uFullAzimuth;
 uniform int uGroundLightCount;
@@ -161,8 +162,10 @@ Path foregroundColumn(vec3 ray,float distance){
   // Rationalise the radial height correction to retain metre-scale offsets.
   float r=uRadius+p.y,xz2=dot(p.xz,p.xz);
   float h=max(0.,p.y+xz2/(sqrt(r*r+xz2)+r));
-  pairs+=(b-a)*2.*exp(-2.*h/uProfiles.x)/uProfiles.x;
-  c+=(b-a)*vec4(exp(-h/uProfiles.x)/uProfiles.x,exp(-h/uProfiles.y)/uProfiles.y,
+  // Foreground terrain lies in the lowest temperature layer on Earth.
+  float gas=uGasProfile.z>0.?pow(max(0.,1.-6.5*h/288.15),34.163195/6.5-1.):exp(-h/uProfiles.x);
+  pairs+=(b-a)*gas*gas*uGasProfile.y;
+  c+=(b-a)*vec4(gas*uGasProfile.x,exp(-h/uProfiles.y)/uProfiles.y,
     uGaussianPeak.x*exp(-.5*sq((h-25.)/8.)),
     uGaussianPeak.y*exp(-.5*sq((h-uProfiles.z)/uProfiles.w)));
  }return Path(c,pairs);
@@ -279,6 +282,7 @@ export function createSkyMaterial(){
   uGroundDirect:{value:new THREE.Vector3()},uGroundDiffuse:{value:new THREE.Vector3()},uGroundColour:{value:new THREE.Vector3()},uTerrain:{value:true},uFullAzimuth:{value:false},
   uGroundLightCount:{value:0},uGroundLights:{value:Array.from({length:13},()=>new THREE.Vector4())},uGroundLighting:{value:Array.from({length:13},()=>new THREE.Vector3())},
   uProfiles:{value:new THREE.Vector4(8.4,1.2,3,1)},uGaussianPeak:{value:new THREE.Vector2()},
+  uGasProfile:{value:new THREE.Vector3()},
   uRings:{value:false},uRingNormal:{value:new THREE.Vector3()},uRingOrigin:{value:new THREE.Vector3()},uBodyCount:{value:0},
   uBodies:{value:Array.from({length:12},()=>new THREE.Vector4())},uBodyShadow:{value:Array.from({length:12},()=>1)},
  };
@@ -301,6 +305,8 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  u.uRadius.value=w.radiusKm;u.uHeight.value=s.observerHeightKm??.0017;u.uTemperature.value=w.temperatureK;
  const profiles=atmosphereGeometry(w,s.refractionOn!==false);
  u.uProfiles.value.set(profiles.gasH,profiles.aerosolH,profiles.cloudCentre,profiles.cloudSigma);
+ const seaLevel=densities(profiles,0);
+ u.uGasProfile.value.set(seaLevel[0],seaLevel[4],profiles.standardAir?1:0);
  u.uGaussianPeak.value.set(densities(profiles,profiles.ozoneCentre)[2],densities(profiles,profiles.cloudCentre)[3]);
  const data=new Float32Array(BANDS*16);
  for(let i=0;i<BANDS;i++){

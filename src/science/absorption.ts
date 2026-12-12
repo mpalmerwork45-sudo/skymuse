@@ -1,3 +1,4 @@
+import { AIR_COLUMN_KM, AIR_PAIR_KM } from './vertical';
 import data from './data/absorption.json';
 import type { WorldSpec } from './worlds';
 import { BANDS } from './spectrum';
@@ -36,8 +37,9 @@ export function makeLineAbsorption(w: WorldSpec, molecules: number): LineAbsorpt
     const column = molecules * (w.gases[gas] ?? 0) / total;
     if (column <= 0) continue;
     if (gas === 'o2') {
-      // ∫n² dz = N²/(2H) for a well-mixed gas with exponential scale height H.
-      for (let i=0; i<BANDS; i++) pairs[i] = data.oxygenPairs[i] * column**2 / (2000*w.scaleHeightKm);
+      // Integrate the squared vertical profile normalized by its column.
+      const lengthKm = w.standardAir ? AIR_COLUMN_KM**2/AIR_PAIR_KM : 2*w.scaleHeightKm;
+      for (let i=0; i<BANDS; i++) pairs[i] = data.oxygenPairs[i] * column**2 / (1000*lengthKm);
     }
     const {i:p, fraction:u} = interval(gas === 'o2' ? data.oxygenPressureBar : data.pressureBar, w.pressureBar/2, true);
     const table = data[gas];

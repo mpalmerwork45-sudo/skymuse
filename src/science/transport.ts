@@ -4,6 +4,7 @@ import { BANDS, NM, CIE, reflectance, rgb, planck, type Vec3 } from './spectrum'
 import { atmosphereGeometry, ColumnLookup, direction, azElev, dot, length, raySegments, stellarDisc, verticalColumn, heightGrid, DEG, type Column } from './geometry';
 import { solveOrdinates, addDiffuse, azimuthOrders, type DiffuseField, type OpticalLayer } from './ordinates';
 import { emittingLayer, solveLayers } from './twoStream';
+import { overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
 import { glowStrip } from './airglow';
@@ -60,7 +61,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
     const layers=[], angular:OpticalLayer[]=[];
     for(let j=0;j<heights.length-1;j++) {
       const c=vertical[j];
-      const tau=opticalDepth(s.optics,i,c,Math.exp(-heights[j+1]/g.gasH));
+      const tau=opticalDepth(s.optics,i,c,overhead(g,heights[j+1]));
       const tr=s.optics.rayleigh[i]*c[0],tm=s.optics.aerosol[i]*c[1],tc=s.optics.cloud[i]*c[3],scat=tr+tm+tc;
       const asym=scat>0?(tm*s.optics.aerosolG[i]+tc*w.clouds.g)/scat:0;
       let source=0,muWeighted=0;
