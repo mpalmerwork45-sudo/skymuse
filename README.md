@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open the printed URL. Drag to look and scroll to zoom. Manual mode controls stellar elevation and azimuth; date/location mode calculates Solar System geometry. Latitude changes the visible orientation of Saturn's rings. Cloud, dust and absorption controls alter the physical column; changes recalculate in a worker.
+Open the printed URL. Drag to look and scroll or pinch to zoom. Select **Sky only** or press **H** to hide the panels. Press **H** again or **Escape** to restore them. **Worlds** accepts world names, star types and gas names or formulae, including NH3. **Display → Physics** lists gas fractions by volume. Manual mode controls stellar elevation and azimuth; date/location mode calculates Solar System geometry. Latitude changes the visible orientation of Saturn's rings. Cloud, dust and absorption controls alter the physical column; changes recalculate in a worker.
 
 The initial scene is Earth at a manually selected +2° geometric stellar elevation. Atmospheric refraction is enabled by default; its switch is in **Display**. The image and catalogue stars use apparent directions, while the position controls and ephemerides use geometric coordinates. The **Physics** readout shows both stellar elevations. Use east longitude. Latitude is geodetic on Earth and planetocentric on the other worlds. Saturn opens at 20° latitude; at the equator its idealized thin rings are edge-on. Giant-planet boundaries represent cloud levels, not solid ground.
 

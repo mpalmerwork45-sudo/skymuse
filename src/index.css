@@ -14,3 +14,20 @@ body,
 canvas {
   display: block;
 }
+
+/* Give open panels the space between the actual header and the observation
+   bar. On short touch screens keep the sky and the inputs within reach. */
+@media (max-height: 549px) {
+  .sky-controls .sky-blurb,
+  .sky-controls .sky-hud,
+  .sky-controls .sky-tagline,
+  .sky-controls .sky-help,
+  .sky-controls .sky-observer-note {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .sky-controls .sky-help {
+    display: none;
+  }
+}

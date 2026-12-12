@@ -57,7 +57,7 @@ export default function SkyView(props:SkyViewProps){
     stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,4));dirty=false;
    }
    const fwd=new THREE.Vector3().fromArray(direction(p.view.yawDeg,p.view.pitchDeg));
-   const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).normalize(),up=new THREE.Vector3().crossVectors(right,fwd).normalize();
+   const right=new THREE.Vector3(Math.cos(p.view.yawDeg*DEG),0,Math.sin(p.view.yawDeg*DEG)),up=new THREE.Vector3().crossVectors(right,fwd).normalize();
    for(const u of [sky.uniforms,stars.uniforms]){u.uForward.value.copy(fwd);u.uRight.value.copy(right);u.uUp.value.copy(up);u.uFov.value=p.view.fov*DEG;u.uYaw.value=p.view.yawDeg*DEG;u.uFisheye.value=p.view.fisheye;}
    sky.uniforms.uTerrain.value=p.view.terrain&&!p.world.horizonDiffuse;
    if(p.transport){
@@ -83,12 +83,44 @@ export default function SkyView(props:SkyViewProps){
    renderer.setRenderTarget(null);renderer.render(post,camera);
    raf=requestAnimationFrame(render);
   };raf=requestAnimationFrame(render);
-  let drag:{x:number;y:number;view:ViewState}|null=null;
-  const down=(e:PointerEvent)=>{drag={x:e.clientX,y:e.clientY,view:live.current.view};renderer.domElement.setPointerCapture(e.pointerId);};
-  const move=(e:PointerEvent)=>{if(!drag)return;const v=drag.view;live.current.onViewChange({...v,yawDeg:(v.yawDeg-(e.clientX-drag.x)*.15+360)%360,pitchDeg:Math.max(-89,Math.min(89,v.pitchDeg+(e.clientY-drag.y)*.15))});};
-  const release=()=>{drag=null;};
-  const wheel=(e:WheelEvent)=>{e.preventDefault();const p=live.current;p.onViewChange({...p.view,fov:Math.max(1,Math.min(110,p.view.fov*Math.exp(e.deltaY*.0015)))});};
-  const canvas=renderer.domElement;canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('wheel',wheel,{passive:false});
+  const canvas=renderer.domElement;
+  const pointers=new Map<number,{x:number;y:number}>();
+  let gesture:{x:number;y:number;span:number;view:ViewState}|null=null;
+  const fov=(angle:number)=>Math.max(1,Math.min(110,angle));
+  const startGesture=()=>{
+   const [a,b]=[...pointers.values()];
+   gesture=a?{...a,span:b?Math.hypot(b.x-a.x,b.y-a.y):0,view:live.current.view}:null;
+  };
+  const down=(event:PointerEvent)=>{
+   if(event.button!==0||pointers.size>=2)return;
+   pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+   canvas.setPointerCapture(event.pointerId);startGesture();
+  };
+  const move=(event:PointerEvent)=>{
+   if(!gesture||!pointers.has(event.pointerId))return;
+   pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+   const v=gesture.view;
+   if(pointers.size===2){
+    const [a,b]=[...pointers.values()],span=Math.hypot(a.x-b.x,a.y-b.y);
+    if(span>0&&gesture.span>0&&!v.fisheye){
+     const angle=2*Math.atan(Math.tan(v.fov*DEG/2)*gesture.span/span)/DEG;
+     live.current.onViewChange({...v,fov:fov(angle)});
+    }
+    return;
+   }
+   const rate=v.fisheye?.15:Math.min(.2,.15*v.fov/60);
+   const yawDeg=(v.yawDeg-(event.clientX-gesture.x)*rate+360)%360;
+   const pitchDeg=v.fisheye?v.pitchDeg:Math.max(-90,Math.min(90,v.pitchDeg+(event.clientY-gesture.y)*rate));
+   live.current.onViewChange({...v,yawDeg,pitchDeg});
+  };
+  const release=(event:PointerEvent)=>{if(pointers.delete(event.pointerId))startGesture();};
+  const wheel=(event:WheelEvent)=>{
+   event.preventDefault();const p=live.current;
+   if(!p.view.fisheye)p.onViewChange({...p.view,fov:fov(p.view.fov*Math.exp(event.deltaY*.0015))});
+  };
+  canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
+  canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
+  canvas.addEventListener('lostpointercapture',release);canvas.addEventListener('wheel',wheel,{passive:false});
   return ()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
  },[]);
  return <div ref={mountRef} className="absolute inset-0 touch-none">{error&&<pre role="alert" className="absolute left-1/2 top-1/2 z-50 max-w-xl -translate-x-1/2 whitespace-pre-wrap bg-black p-4 text-red-300">{error}</pre>}</div>;

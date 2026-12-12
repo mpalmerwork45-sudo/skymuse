@@ -11,6 +11,7 @@ import {DisplayPanel,Hud,Slider,WorldPanel} from './ui/controls';
 import WorldEditor from './ui/WorldEditor';
 import {CUSTOM_STORAGE_KEY,CUSTOM_WORLD_ID,draftFromWorld,parseCustomWorldDraft,resolveCustomWorld,type CustomWorldDraft} from './science/customWorld';
 
+const compactView=()=>window.matchMedia('(max-width: 767px), (max-height: 549px)').matches;
 const DEFAULT_VIEW:ViewState={yawDeg:90,pitchDeg:8,fisheye:false,fov:60,terrain:true};
 export default function App(){
  const [customDraft,setCustomDraft]=useState<CustomWorldDraft|null>(()=>{
@@ -26,11 +27,29 @@ export default function App(){
  const [refraction,setRefraction]=useState(true);
  const [adaptColours,setAdaptColours]=useState(true);
  const [eye,setEye]=useState(true),[exposure,setExposure]=useState(1),[view,setView]=useState(DEFAULT_VIEW);
- const [worldsOpen,setWorldsOpen]=useState(()=>window.innerWidth>=640),[displayOpen,setDisplayOpen]=useState(()=>window.innerWidth>=640),[teleOpen,setTeleOpen]=useState(true);
+ const [worldsOpen,setWorldsOpen]=useState(()=>!compactView()),[displayOpen,setDisplayOpen]=useState(()=>!compactView()),[teleOpen,setTeleOpen]=useState(true);
+ const [compact,setCompact]=useState(compactView),[skyOnly,setSkyOnly]=useState(false);
  const [observation,setObservation]=useState<Observation>({date:'2026-10-30T06:00:00Z',latitude:0,longitude:0,mode:'manual'});
  const [play,setPlay]=useState(false),[stepMinutes,setStepMinutes]=useState(10);
  const [follow,setFollow]=useState(false);
- useEffect(()=>{const resize=()=>{if(window.innerWidth<640){setWorldsOpen(false);setDisplayOpen(false);}};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
+ useEffect(()=>{
+  const resize=()=>{
+   const small=compactView();setCompact(small);
+   if(small){setWorldsOpen(false);setDisplayOpen(false);}
+  };
+  window.addEventListener('resize',resize);
+  return()=>window.removeEventListener('resize',resize);
+ },[]);
+ useEffect(()=>{
+  const shortcut=(event:KeyboardEvent)=>{
+   if(editorOpen||event.ctrlKey||event.metaKey||event.altKey||event.repeat||
+      (event.target instanceof Element&&event.target.closest('input, textarea, select, [contenteditable]')))return;
+   if(event.key.toLowerCase()==='h')setSkyOnly(hidden=>!hidden);
+   if(event.key==='Escape')setSkyOnly(false);
+  };
+  window.addEventListener('keydown',shortcut);
+  return()=>window.removeEventListener('keydown',shortcut);
+ },[editorOpen]);
  const astronomy=useMemo(()=>observe(base,observation,sunElev,sunAz),[base,observation,sunElev,sunAz]);
  const world=useMemo(()=>({...base,distanceAU:astronomy.distanceAU,clouds:cloudsOn?base.clouds:{...base.clouds,opticalDepth:0}}),[base,astronomy.distanceAU,cloudsOn]);
  const shadow=useMemo(()=>shadowGeometry(world,astronomy),[world,astronomy]);
@@ -50,6 +69,7 @@ export default function App(){
   return()=>clearTimeout(id);
  },[play,stepMinutes,observation.mode,observation.date,transport.busy,transport.error]);
  const selectWorld=(id:string)=>{
+  if(compact)setWorldsOpen(false);
   setWorldId(id);setPlay(false);setFollow(false);setGlow(g=>g==='only'?'on':g);setView({...DEFAULT_VIEW});
   const selected=id===CUSTOM_WORLD_ID?customWorld:WORLDS.find(w=>w.id===id);
   if(id==='saturn')setObservation(o=>({...o,latitude:20}));
@@ -76,14 +96,19 @@ export default function App(){
   if(v.pitchDeg!==pointing.pitchDeg||v.yawDeg!==pointing.yawDeg)setFollow(false);
   setView(v);
  };
- const button='rounded-lg border border-white/10 bg-neutral-950/80 px-3 py-1.5 text-xs hover:bg-neutral-800';
+ const button='rounded-lg border border-white/10 bg-neutral-950/80 px-2 md:px-3 py-1.5 text-xs hover:bg-neutral-800';
  return <div className="relative h-full w-full overflow-hidden bg-black text-neutral-200">
   <SkyView adaptColours={adaptColours} world={renderedWorld} sky={renderedSky} astronomy={renderedScene.astronomy} observation={renderedScene.observation} transport={transport.result} view={pointing} onViewChange={changePointing}/>
-  <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between gap-3 sm:flex-row p-3">
+  {skyOnly&&<button className={button+' absolute right-3 top-3 opacity-60 hover:opacity-100'} onClick={()=>setSkyOnly(false)} title="Restore controls (H or Escape)">Show controls</button>}
+  <div className={skyOnly?'hidden':'sky-controls pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 md:p-3'}>
+  <div className="flex shrink-0 flex-col justify-between gap-2 sm:flex-row">
    <div className="pointer-events-auto max-w-lg rounded-lg border border-white/10 bg-neutral-950/85 px-3 py-2 backdrop-blur">
-    <h1 className="text-sm font-bold tracking-[.2em] text-amber-100">SKYMUSE <span className="font-normal tracking-normal text-neutral-400">· planetary skies</span></h1>
+    <div className="flex items-center justify-between gap-3">
+     <h1 className="text-sm font-bold tracking-[.2em] text-amber-100">SKYMUSE <span className="sky-tagline font-normal tracking-normal text-neutral-400">· planetary skies</span></h1>
+     <button className="shrink-0 text-[11px] text-neutral-300 hover:text-white" onClick={()=>setSkyOnly(true)} title="Hide controls (H)">Sky only</button>
+    </div>
     <p className="mt-1 text-xs"><strong>{base.name}</strong> · {world.star.name} · {world.distanceAU.toPrecision(4)} AU · {Number(world.pressureBar.toPrecision(4))} bar</p>
-    <p className="mt-1 text-[11px] text-neutral-400">{base.blurb}</p>
+    <p className="sky-blurb mt-1 text-[11px] text-neutral-400">{base.blurb}</p>
     <p className="mt-1 text-[10px] text-amber-200/80">{base.provenance.status}{transport.busy?' · Calculating atmosphere…':''}</p>
     {airglow!=='only'&&sky.starTransmission<.99999&&<p className="text-[11px] text-amber-100">
      {sky.starTransmission===0?'Photosphere completely hidden':(100*sky.starTransmission).toFixed(2)+'% of direct starlight visible'} · {world.rings?'ring or moon shadow':'eclipse'}
@@ -92,29 +117,33 @@ export default function App(){
     {transport.error&&<p role="alert" className="text-xs text-red-300">Atmosphere calculation failed: {transport.error}</p>}
     {storageNotice&&<p role="status" className="mt-1 text-[10px] text-amber-200">{storageNotice}</p>}
    </div>
-   <div className="flex flex-col items-end gap-2"><Hud view={pointing}/><div className="pointer-events-auto flex flex-wrap justify-end gap-1">
+   <div className="flex flex-col items-end gap-2"><div className="sky-hud"><Hud view={pointing}/></div><div className="pointer-events-auto flex flex-wrap justify-end gap-1">
     <button className={button} onClick={()=>setEditorOpen(true)}>Customise</button>
-    <button className={button} onClick={()=>{setWorldsOpen(x=>!x);if(window.innerWidth<640)setDisplayOpen(false);}}>Worlds</button><button className={button} onClick={()=>{setDisplayOpen(x=>!x);if(window.innerWidth<640)setWorldsOpen(false);}}>Display</button>
+    <button className={button} aria-expanded={worldsOpen} onClick={()=>{setWorldsOpen(x=>!x);if(compact)setDisplayOpen(false);}}>Worlds</button>
+    <button className={button} aria-expanded={displayOpen} onClick={()=>{setDisplayOpen(x=>!x);if(compact)setWorldsOpen(false);}}>Display</button>
     <button className={button} onClick={()=>{
      setFollow(!track&&observation.mode==='ephemeris');
      setView(track?pointing:{...view,yawDeg:sky.sunAzDeg,pitchDeg:Math.max(3,sky.sunApparentElevDeg??sky.sunElevDeg),fisheye:false});
     }}>{track?'Stop following':observation.mode==='ephemeris'?'Follow star':'Face star'}</button>
    </div></div>
   </div>
-  <div className="absolute left-3 top-56 sm:top-40"><WorldPanel worldId={base.id} customWorld={customWorld} onSelect={selectWorld} open={worldsOpen} onToggle={()=>setWorldsOpen(false)}/></div>
-  {displayOpen&&<div className="absolute right-3 top-56 sm:top-32"><DisplayPanel onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
-  <section aria-label="Observation" className="absolute bottom-3 left-1/2 w-[min(96vw,780px)] -translate-x-1/2 rounded-lg border border-white/10 bg-neutral-950/90 px-3 py-2 backdrop-blur">
-   <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px]">
+  <div className="relative min-h-0 flex-1">
+  <div className="absolute inset-y-0 left-0"><WorldPanel worldId={base.id} customWorld={customWorld} onSelect={selectWorld} open={worldsOpen} onToggle={()=>setWorldsOpen(false)}/></div>
+  {displayOpen&&<div className="absolute inset-y-0 right-0"><DisplayPanel onGlow={setGlow} onUv={setUv} adaptColours={adaptColours} onAdaptColours={setAdaptColours} calculating={transport.busy} world={world} sky={sky} aerosol={aerosol} dustOn={dustOn} cloudsOn={cloudsOn} absorption={absorption} refraction={refraction} eye={eye} exposure={exposure} fisheye={view.fisheye} terrain={view.terrain} teleOpen={teleOpen} onAerosol={setAerosol} onDust={setDustOn} onClouds={setCloudsOn} onAbsorption={setAbsorption} onRefraction={setRefraction} onEye={setEye} onExposure={setExposure} onFisheye={fisheye=>setView(v=>({...v,fisheye}))} onTerrain={terrain=>setView(v=>({...v,terrain}))} onTele={()=>setTeleOpen(x=>!x)}/></div>}
+  </div>
+  {(!compact||(!worldsOpen&&!displayOpen))&&<section aria-label="Observation" className="pointer-events-auto max-h-[42%] w-full max-w-[780px] shrink-0 self-center overflow-y-auto rounded-lg border border-white/10 bg-neutral-950/90 px-3 py-2 backdrop-blur">
+   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
     <label>Geometry <select aria-label="Geometry mode" className="ml-1 rounded bg-neutral-800 p-1" value={observation.mode} onChange={e=>{setPlay(false);setFollow(false);setView(pointing);setObservation(o=>({...o,mode:e.target.value as Observation['mode']}));}}><option value="manual">Manual stellar position</option>{astronomy.hasEphemeris&&<option value="ephemeris">Date and location</option>}</select></label>
     {base.id==='earth'&&<button className="rounded border border-amber-200/30 bg-amber-200/5 px-2 py-1 text-amber-100 hover:bg-amber-200/15" onClick={showEclipse} title="Jump to totality over Dallas on 8 April 2024">Dallas eclipse</button>}
     <label>UTC <input aria-label="Observation UTC" className="rounded bg-neutral-800 p-1" type="datetime-local" value={observation.date.slice(0,16)} onChange={e=>{if(e.target.value)setObservation(o=>({...o,date:e.target.value+':00Z'}));}}/></label>
     <label>Lat <input aria-label="Latitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-90} max={90} value={observation.latitude} onChange={e=>setObservation(o=>({...o,latitude:Math.max(-90,Math.min(90,Number(e.target.value)))}))}/></label>
     <label>Lon E <input aria-label="Longitude" className="w-16 rounded bg-neutral-800 p-1" type="number" min={-180} max={180} value={observation.longitude} onChange={e=>setObservation(o=>({...o,longitude:Math.max(-180,Math.min(180,Number(e.target.value)))}))}/></label>
    </div>
-   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex flex-wrap items-center gap-2 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><label className="text-[11px]">Step <select aria-label="Time step" className="rounded bg-neutral-800 p-1" value={stepMinutes} onChange={e=>setStepMinutes(Number(e.target.value))}>{[1,5,10,30,60].map(step=><option value={step} key={step}>{step} min</option>)}</select></label><span className="text-[10px] text-neutral-400">3 seconds per view</span></div>}
-   <p className="text-[10px] text-neutral-400">{observation.mode==='manual'?'Manual illumination; date and location orient catalogue stars and companions. ':''}{astronomy.note}</p>
-   <p className="mt-1 text-center text-[10px] text-neutral-500">Drag to look · scroll to zoom · {refraction?'apparent view / geometric stellar coordinates':'geometric rays'} · terrain is illustrative</p>
-  </section>
+   {observation.mode==='manual'?<div className="grid grid-cols-2 gap-3 sm:gap-6"><Slider label="Stellar elevation (geometric)" value={sunElev} min={-90} max={90} step={.25} unit="°" onChange={setSunElev}/><Slider label="Stellar azimuth" value={sunAz} min={0} max={360} step={1} unit="°" onChange={setSunAz}/></div>:<div className="flex flex-wrap items-center gap-2 text-xs"><span>Star {sky.sunElevDeg.toFixed(2)}° elevation · {sky.sunAzDeg.toFixed(2)}° azimuth</span><button className={button} onClick={()=>setPlay(x=>!x)}>{play?'Pause':'Advance time'}</button><label className="text-[11px]">Step <select aria-label="Time step" className="rounded bg-neutral-800 p-1" value={stepMinutes} onChange={e=>setStepMinutes(Number(e.target.value))}>{[1,5,10,30,60].map(step=><option value={step} key={step}>{step} min</option>)}</select></label><span className="text-[10px] text-neutral-400">3 seconds per view</span></div>}
+   <p className="sky-observer-note text-[10px] text-neutral-400">{observation.mode==='manual'?'Manual illumination; date and location orient catalogue stars and companions. ':''}{astronomy.note}</p>
+   <p className="sky-help mt-1 text-center text-[10px] text-neutral-500">Drag to look · scroll or pinch to zoom · H to hide controls · {refraction?'apparent view / geometric stellar coordinates':'geometric rays'} · terrain is illustrative</p>
+  </section>}
+  </div>
   {editorOpen&&<WorldEditor initialDraft={worldId===CUSTOM_WORLD_ID&&customDraft?customDraft:draftFromWorld(base)} onApply={applyCustomWorld} onClose={()=>setEditorOpen(false)}/>}
  </div>;
 }
