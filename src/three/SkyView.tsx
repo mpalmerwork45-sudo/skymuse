@@ -20,6 +20,11 @@ export interface SkyViewProps {
 export default function SkyView(props:SkyViewProps){
  const mountRef=useRef<HTMLDivElement>(null),live=useRef(props);live.current=props;
  const [error,setError]=useState<string|null>(null);
+ const requestFrame=useRef<()=>void>(()=>{});
+ useEffect(()=>{requestFrame.current();},[
+  props.transport,props.astronomy,props.sky,props.adaptColours,props.view.fov,
+  props.view.yawDeg,props.view.pitchDeg,props.view.fisheye,props.view.terrain,
+ ]);
  useEffect(()=>{
   const mount=mountRef.current;if(!mount)return;
   let renderer:THREE.WebGLRenderer;
@@ -34,56 +39,91 @@ export default function SkyView(props:SkyViewProps){
   const targetOptions={type:THREE.FloatType,format:THREE.RGBAFormat,depthBuffer:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter};
   const target=new THREE.WebGLRenderTarget(1,1,targetOptions),starTarget=new THREE.WebGLRenderTarget(1,1,targetOptions);
   display.uniforms.uScene.value=target.texture;display.uniforms.uStars.value=starTarget.texture;
-  let rows:number[][]|null=null,disposed=false,dirty=true;
-  loadStars().then(r=>{if(!disposed){rows=r;dirty=true;}}).catch(e=>{if(!disposed)setError(String(e));});
-  let lastTransport:TransportResult|null=null,lastWorld='',lastAstro:AstronomyState|null=null;
-  let gain=1/20000,white=new THREE.Vector3(1,1,1),lastTime=performance.now(),raf=0,first=true;
-  const resize=()=>{const width=mount.clientWidth,height=mount.clientHeight;renderer.setSize(width,height);
-   const size=renderer.getDrawingBufferSize(new THREE.Vector2());target.setSize(size.x,size.y);starTarget.setSize(size.x,size.y);
-   sky.uniforms.uResolution.value.copy(size);stars.uniforms.uResolution.value.copy(size);};
-  const observer=new ResizeObserver(resize);observer.observe(mount);resize();
+  let rows:number[][]|null=null,disposed=false,resized=true,catalogueDirty=true;
+  let lastTransport:TransportResult|null=null,lastAstro:AstronomyState|null=null,lastView:ViewState|null=null;
+  let gain=1/20000,lastTime=performance.now(),raf=0,first=true;
+  const white=new THREE.Vector3(1,1,1);
+  const schedule=()=>{if(!disposed&&!raf)raf=requestAnimationFrame(render);};
+  requestFrame.current=schedule;
+  loadStars().then(r=>{if(!disposed){rows=r;catalogueDirty=true;schedule();}}).catch(e=>{if(!disposed)setError(String(e));});
+  const resize=()=>{
+   const width=mount.clientWidth,height=mount.clientHeight;
+   if(!width||!height)return;
+   renderer.setSize(width,height);
+   const size=renderer.getDrawingBufferSize(new THREE.Vector2());
+   target.setSize(size.x,size.y);starTarget.setSize(size.x,size.y);
+   sky.uniforms.uResolution.value.copy(size);stars.uniforms.uResolution.value.copy(size);
+   resized=true;schedule();
+  };
   renderer.debug.onShaderError=(gl,program,vertex,fragment)=>setError([gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join('\n'));
+
+  // The two linear radiance targets remain valid throughout white balance
+  // and exposure adaptation. Only redraw the expensive angular scene when
+  // a physical input, projection, size or the rod/cone response changes.
   const render=(now:number)=>{
-   const p=live.current,dt=Math.min(.2,(now-lastTime)/1000);lastTime=now;
-   if(p.transport&&p.transport!==lastTransport){
-    bindTransport(sky.uniforms,p.transport);lastTransport=p.transport;dirty=true;
+   raf=0;
+   const p=live.current,t=p.transport;
+   if(!t)return;
+   const dt=Math.max(0,Math.min(.2,(now-lastTime)/1000));lastTime=now;
+   const isolated=p.sky.airglow==='only',v=p.view;
+   const fieldChanged=t!==lastTransport||p.astronomy!==lastAstro;
+   const viewChanged=resized||!lastView||v.yawDeg!==lastView.yawDeg||v.pitchDeg!==lastView.pitchDeg
+     ||v.fov!==lastView.fov||v.fisheye!==lastView.fisheye||v.terrain!==lastView.terrain;
+   if(t!==lastTransport)bindTransport(sky.uniforms,t);
+   if(fieldChanged){
     updateSkyUniforms(sky.uniforms,p.world,p.sky,p.astronomy);
+    lastTransport=t;lastAstro=p.astronomy;catalogueDirty=true;
    }
-   if(lastAstro!==p.astronomy||lastWorld!==p.world.id){lastAstro=p.astronomy;lastWorld=p.world.id;dirty=true;if(p.transport)updateSkyUniforms(sky.uniforms,p.world,p.sky,p.astronomy);}
-   const isolated=p.sky.airglow==='only';
+   const drawStars=fieldChanged||viewChanged||catalogueDirty;
    stars.points.visible=!isolated;
-   if(dirty&&rows&&p.transport&&!isolated){
-    const data=starAttributes(rows,p.world,p.sky,p.astronomy,p.observation,p.transport);
-    stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,4));dirty=false;
+   if(catalogueDirty&&rows&&!isolated){
+    const data=starAttributes(rows,p.world,p.sky,p.astronomy,p.observation,t);
+    stars.geometry.dispose();
+    stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));
+    stars.geometry.setAttribute('flux',new THREE.BufferAttribute(data.colours,4));
+    catalogueDirty=false;
    }
-   const fwd=new THREE.Vector3().fromArray(direction(p.view.yawDeg,p.view.pitchDeg));
-   const right=new THREE.Vector3(Math.cos(p.view.yawDeg*DEG),0,Math.sin(p.view.yawDeg*DEG)),up=new THREE.Vector3().crossVectors(right,fwd).normalize();
-   for(const u of [sky.uniforms,stars.uniforms]){u.uForward.value.copy(fwd);u.uRight.value.copy(right);u.uUp.value.copy(up);u.uFov.value=p.view.fov*DEG;u.uYaw.value=p.view.yawDeg*DEG;u.uFisheye.value=p.view.fisheye;}
-   sky.uniforms.uTerrain.value=p.view.terrain&&!p.world.horizonDiffuse;
-   if(p.transport){
-    const field=.5*(p.transport.meanLuminance+Math.max(0,luminance(p.transport.groundRGB)));
-    const rodField=.5*(p.transport.meanScotopic+p.transport.groundScotopic);
-    const response=mesopic(field,rodField);
-    const cones=!isolated&&p.sky.eyeAdapted?response.cones:1;
-    const wanted=isolated?.18/Math.max(1e-7,field):displayGain(response.luminance,p.sky.eyeAdapted);
-    // Bright adaptation is fast; dark adaptation is deliberately slower.
-    const tau=wanted<gain?.7:5;
-    if(first){gain=wanted;first=false;}else gain=Math.exp(Math.log(gain)+(Math.log(wanted)-Math.log(gain))*(1-Math.exp(-dt/tau)));
-    if(isolated||!p.sky.eyeAdapted)gain=wanted;
-    if(isolated)first=true;
-    const illum=p.transport.diffuseRGB.map((v,i)=>v+p.sky.directHorizontalRGB[i]);
-    const targetWhite=adaptingWhite(illum);
-    white.lerp(targetWhite,1-Math.exp(-dt/3));display.uniforms.uWhite.value.copy(white);
-    display.uniforms.uAdaptation.value=p.sky.eyeAdapted&&!isolated&&p.adaptColours!==false?.75*cones:0;
-    sky.uniforms.uNight.value=display.uniforms.uNight.value=1-cones;
+   if(viewChanged){
+    const fwd=new THREE.Vector3().fromArray(direction(v.yawDeg,v.pitchDeg));
+    const right=new THREE.Vector3(Math.cos(v.yawDeg*DEG),0,Math.sin(v.yawDeg*DEG));
+    const up=new THREE.Vector3().crossVectors(right,fwd).normalize();
+    for(const u of [sky.uniforms,stars.uniforms]){
+     u.uForward.value.copy(fwd);u.uRight.value.copy(right);u.uUp.value.copy(up);
+     u.uFov.value=v.fov*DEG;u.uYaw.value=v.yawDeg*DEG;u.uFisheye.value=v.fisheye;
+    }
+    lastView=v;resized=false;
    }
+   sky.uniforms.uTerrain.value=v.terrain&&!p.world.horizonDiffuse;
+   const field=.5*(t.meanLuminance+Math.max(0,luminance(t.groundRGB)));
+   const rodField=.5*(t.meanScotopic+t.groundScotopic);
+   const response=mesopic(field,rodField);
+   const adapted=!isolated&&p.sky.eyeAdapted,cones=adapted?response.cones:1;
+   const wanted=isolated ? .18/Math.max(1e-7,field) : displayGain(response.luminance,p.sky.eyeAdapted);
+   // Bright adaptation is fast. Dark adaptation is deliberately slower.
+   const tau=wanted<gain ? .7 : 5;
+   if(first||!adapted)gain=wanted;
+   else gain*=Math.exp(Math.log(wanted/gain)*(1-Math.exp(-dt/tau)));
+   first=isolated;
+   if(Math.abs(gain/wanted-1)<.0002)gain=wanted;
+   const illum=t.diffuseRGB.map((value,i)=>value+p.sky.directHorizontalRGB[i]);
+   const targetWhite=adaptingWhite(illum);
+   const adapting=adapted&&p.adaptColours!==false;
+   if(!adapting||white.distanceToSquared(targetWhite)<1e-7)white.copy(targetWhite);
+   else white.lerp(targetWhite,1-Math.exp(-dt/3));
+   display.uniforms.uWhite.value.copy(white);
+   display.uniforms.uAdaptation.value=adapting ? .75*cones : 0;
+   const drawSky=fieldChanged||viewChanged||sky.uniforms.uNight.value!==1-cones;
+   sky.uniforms.uNight.value=display.uniforms.uNight.value=1-cones;
    display.uniforms.uGain.value=gain*p.sky.exposure;
-   renderer.setClearColor(0,0);renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
-   renderer.setRenderTarget(starTarget);renderer.clear();renderer.render(starScene,camera);
+   renderer.setClearColor(0,0);
+   if(drawSky){renderer.setRenderTarget(target);renderer.render(scene,camera);}
+   if(drawStars){renderer.setRenderTarget(starTarget);renderer.render(starScene,camera);}
    renderer.setRenderTarget(null);renderer.render(post,camera);
-   raf=requestAnimationFrame(render);
-  };raf=requestAnimationFrame(render);
+   if(gain!==wanted||!white.equals(targetWhite))schedule();
+  };
+  const observer=new ResizeObserver(resize);observer.observe(mount);resize();
   const canvas=renderer.domElement;
+  canvas.addEventListener('webglcontextrestored',resize);
   const pointers=new Map<number,{x:number;y:number}>();
   let gesture:{x:number;y:number;span:number;view:ViewState}|null=null;
   const fov=(angle:number)=>Math.max(1,Math.min(110,angle));
@@ -108,7 +148,7 @@ export default function SkyView(props:SkyViewProps){
     }
     return;
    }
-   const rate=v.fisheye?.15:Math.min(.2,.15*v.fov/60);
+   const rate=v.fisheye ? .15 : Math.min(.2,.15*v.fov/60);
    const yawDeg=(v.yawDeg-(event.clientX-gesture.x)*rate+360)%360;
    const pitchDeg=v.fisheye?v.pitchDeg:Math.max(-90,Math.min(90,v.pitchDeg+(event.clientY-gesture.y)*rate));
    live.current.onViewChange({...v,yawDeg,pitchDeg});
@@ -121,7 +161,7 @@ export default function SkyView(props:SkyViewProps){
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   canvas.addEventListener('lostpointercapture',release);canvas.addEventListener('wheel',wheel,{passive:false});
-  return ()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
+  return ()=>{disposed=true;canvas.removeEventListener('webglcontextrestored',resize);cancelAnimationFrame(raf);observer.disconnect();geometry.dispose();sky.material.dispose();display.material.dispose();stars.geometry.dispose();stars.material.dispose();target.dispose();starTarget.dispose();sky.uniforms.uSky.value.dispose();sky.uniforms.uColumns.value.dispose();sky.uniforms.uSpectral.value.dispose();sky.uniforms.uLineDepth.value.dispose();sky.uniforms.uBodyReflectance.value.dispose();sky.uniforms.uRefractionForward.value.dispose();sky.uniforms.uRefractionInverse.value.dispose();renderer.dispose();canvas.remove();};
  },[]);
  return <div ref={mountRef} className="absolute inset-0 touch-none">{error&&<pre role="alert" className="absolute left-1/2 top-1/2 z-50 max-w-xl -translate-x-1/2 whitespace-pre-wrap bg-black p-4 text-red-300">{error}</pre>}</div>;
 }
