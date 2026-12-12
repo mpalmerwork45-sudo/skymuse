@@ -89,6 +89,8 @@ The catalogue status labels deliberately distinguish measured worlds with assume
 
 ## Earth comparisons around other stars
 
+**Compare stars** gives all five hosts the same irradiance at the top of the atmosphere. In this mode even the G2V case uses a hypothetical circular orbit at 1.118 AU. The local stellar direction is manual, and companions, the star catalogue, integrated starlight and zodiacal light are excluded to isolate the primary star. All settings of the atmosphere apply equally to the five skies. The [comparison gallery](sky-realism-audit/README.md#why-stars-can-look-similar) uses the same orbital calculation.
+
 Four presets beneath Earth keep its radius, gravity, gas composition, pressure, ozone, haze, clouds, surface reflectance and prescribed temperature. Each has an assumed rotation and observer frame, and can serve as a starting point in the custom editor. Orbital distances scale as `sqrt((L/Lsun)/0.8)` AU, giving each world 1088.8 W/m² of incident bolometric irradiance. The normal Earth preset at 1 AU receives 1361 W/m².
 
 | Host type | Effective temperature (K) | Radius (R☉) | Orbital distance (AU) |

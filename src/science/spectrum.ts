@@ -24,6 +24,11 @@ export function stellarLuminosity(star: Pick<StarSpec, 'tempK' | 'radiusSun'>): 
   return star.radiusSun ** 2 * (star.tempK / SOLAR_T) ** 4;
 }
 
+/** Orbit for the five matched Earth skies, at 80% of the solar constant. */
+export function comparisonDistance(star: Pick<StarSpec, 'tempK' | 'radiusSun'>):number {
+  return Math.sqrt(stellarLuminosity(star)/.8);
+}
+
 const phoenix: Readonly<Record<number, readonly number[]>> = phoenixRows;
 
 /** Top-of-atmosphere normal spectral irradiance at the chosen orbital distance. */

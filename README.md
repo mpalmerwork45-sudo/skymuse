@@ -37,7 +37,7 @@ For a view close to a bright star, switch **Display → Stellar glare** on and o
 
 Under **Earth**, choose a K5V, M3V, F5V or A5V star. All four comparisons keep Earth's atmosphere and surface and receive the same total stellar irradiance, 80% of Earth's. The F and A stars have larger radii than the Sun and sit farther away at 2.121 and 3.930 AU. The **Physics** readout gives the habitable-zone interval from the climate fit appropriate to each stellar temperature. [Model notes](docs/science-model.md#earth-comparisons-around-other-stars)
 
-To see the colour differences in the simulator, set **Stellar elevation** to 45° and look a quarter turn away from the star. In **Display**, turn off **Adapt white balance to star** to compare the skies against a common white. Choose **Fixed camera** to hold exposure constant as well.
+Choose **Compare stars** on any of these Earth presets. The Sun moves to 1.118 AU for the same 80% irradiance as the other stars. Switch between **M3V**, **K5V**, **G2V**, **F5V** and **A5V** without losing your view. **Daylight** looks across the sky with the star 45° high. **Low star** looks towards it at 2°. The comparison starts with a fixed camera. Try **Adapted display** to see how brightness and colour adaptation change the result. Return to **Manual stellar position** to restore the usual camera and orbit.
 
 ## Possible worlds
 

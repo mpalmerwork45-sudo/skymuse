@@ -9,7 +9,7 @@
  * - Aerosol `density` is the vertical Mie optical depth at 550 nm (clear-day baseline).
  */
 import { conservativeHabitableZone, type HabitableZone } from './habitableZone';
-import { stellarLuminosity } from './spectrum';
+import { comparisonDistance, stellarLuminosity } from './spectrum';
 import type { DensityProfile } from './vertical';
 import { possibleWorlds } from './possibleWorlds';
 
@@ -417,7 +417,7 @@ const EARTH_DWARFS: WorldSpec[] = [
   // Each comparison receives the same total stellar flux. The A star lies
   // outside the Kopparapu fit, so use the classical HZ fit calibrated through 10,000 K.
   const useExtendedFit = star.tempK > 7200;
-  const distanceAU = Math.sqrt(luminosity / .8);
+  const distanceAU = comparisonDistance(star);
   return {
     ...EARTH, id: preset.id, name: preset.name, group: 'Earth variants', star, distanceAU,
     gases: { ...EARTH.gases },
@@ -437,6 +437,8 @@ const EARTH_DWARFS: WorldSpec[] = [
     },
   };
 });
+
+export const EARTH_HOSTS = [EARTH, ...EARTH_DWARFS].sort((a,b)=>a.star.tempK-b.star.tempK);
 
 // Keep the comparison worlds next to Earth in editors and in the world picker.
 export const WORLDS: WorldSpec[] = [

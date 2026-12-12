@@ -27,6 +27,21 @@ test('Earth dwarf variants follow Earth in the catalogue and retain its physical
   }
 });
 
+test('live comparison mode matches all five bolometric fluxes and excludes real companions',()=>{
+ const observation={mode:'comparison',date:'2024-04-08T18:43:00Z',latitude:32.78,longitude:-96.8};
+ assert.deepEqual(m.EARTH_HOSTS.map(w=>w.star.type),['M3V','K5V','G2V','F5V','A5V']);
+ for(const w of m.EARTH_HOSTS){
+   const a=m.observe(w,observation,41,132);
+   assert.equal(a.sunElevDeg,41);assert.equal(a.sunAzDeg,132);
+   close(m.computeSky({...w,distanceAU:a.distanceAU},options).fluxWm2,1088.8);
+   assert.deepEqual(a.bodies,[]);
+   assert.equal(m.nightFrame(w,a),undefined);
+ }
+ const manual=m.observe(earth,{...observation,mode:'manual'},41,132);
+ assert.equal(manual.distanceAU,1);
+ assert.ok(manual.bodies.some(b=>b.name==='Moon'));
+});
+
 test('all comparison orbits receive 0.8 Earth irradiance and lie within conservative habitable-zone bounds', () => {
   for (const world of variants) {
     const s = m.computeSky(world, options), zone = world.habitableZone;

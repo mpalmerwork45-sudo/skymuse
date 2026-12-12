@@ -80,9 +80,9 @@ export default function SkyView(props:SkyViewProps){
     glareOn=useGlare;
     display.setGlare(glareOn?stellarGlare(p.world,p.sky,v.terrain):null);
    }
-   const drawStars=fieldChanged||viewChanged||catalogueDirty;
-   stars.points.visible=!isolated;
-   if(catalogueDirty&&rows&&!isolated){
+   stars.points.visible=!isolated&&p.observation.mode!=='comparison';
+   const drawStars=fieldChanged||viewChanged||(stars.points.visible&&catalogueDirty);
+   if(catalogueDirty&&rows&&stars.points.visible){
     const data=starAttributes(rows,p.world,p.sky,p.astronomy,p.observation,t);
     stars.geometry.dispose();
     stars.geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));

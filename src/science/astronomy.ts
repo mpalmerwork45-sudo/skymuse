@@ -1,10 +1,10 @@
 import * as A from 'astronomy-engine';
 import type { WorldSpec } from './worlds';
-import { AU_KM, type Vec3 } from './spectrum';
+import { AU_KM, comparisonDistance, type Vec3 } from './spectrum';
 import { add, sub, scale, unit, cross, dot, length, azElev, direction, DEG } from './geometry';
 import ORBITS from './data/orbits.json';
 
-export interface Observation { date:string; latitude:number; longitude:number; mode:'manual'|'ephemeris'; }
+export interface Observation { date:string; latitude:number; longitude:number; mode:'manual'|'ephemeris'|'comparison'; }
 export interface BodyView { name:string; position:Vec3; radiusKm:number; albedo:number; colour:string; sunDirection:Vec3; approximate:boolean; }
 export interface AstronomyState {
   sunElevDeg:number;sunAzDeg:number;distanceAU:number;
@@ -49,6 +49,15 @@ export function hasPlanetaryEphemeris(w: WorldSpec): boolean {
 }
 
 export function observe(w:WorldSpec,o:Observation,manualElev=2,manualAz=90):AstronomyState {
+  // Controlled comparison in a common local frame. Even the Sun moves
+  // to the matched orbit, so terrestrial ephemerides no longer apply.
+  if(o.mode==='comparison'){
+    const distanceAU=comparisonDistance(w.star);
+    return {sunElevDeg:manualElev,sunAzDeg:manualAz,distanceAU,
+      east:[1,0,0],up:[0,1,0],north:[0,0,-1],observerEQJ:scale(direction(manualAz,manualElev),-distanceAU),
+      bodies:[],ringNormal:[0,1,0],ringOrigin:[0,-w.radiusKm,0],hasEphemeris:false,
+      note:'Each star delivers 80% of Earth’s usual irradiance. Companions and the background sky are omitted.'};
+  }
   const date=new Date(o.date),isMoon=['titan','triton'].includes(w.id);
   const b=BODY[w.id]??(w.id==='titan'?A.Body.Saturn:w.id==='triton'?A.Body.Neptune:A.Body.Earth);
   let centre=w.id==='moon'?add(vector(A.HelioVector(A.Body.Earth,date)),vector(A.GeoMoon(date))):vector(A.HelioVector(b,date));

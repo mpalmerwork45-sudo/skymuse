@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {WORLDS,type WorldSpec} from '../src/science/worlds';
+import {WORLDS,EARTH_HOSTS,type WorldSpec} from '../src/science/worlds';
 import {computeSky,displayGain,transmission,type SkyOptions} from '../src/science/atmosphere';
 import {computeTransport,STANDARD,type TransportResult} from '../src/science/transport';
 import {loadPioneer} from '../src/science/nightSky';
@@ -76,9 +76,9 @@ function compareIlluminants(section:string,starElevation:number,yaw:number,pitch
   const cells=table.insertRow();cells.insertCell().textContent=title;rows[id]={title,cells};
  }
  const measurements=[];
- for(const id of ['earth-m-dwarf','earth-k-dwarf','earth','earth-f-dwarf','earth-a-dwarf']){
-  const preset=world(id);
-  const w=id==='earth'?{...preset,distanceAU:1/Math.sqrt(.8)}:preset;
+ for(const preset of EARTH_HOSTS){
+  const {distanceAU}=observe(preset,{...observation,mode:'comparison'},starElevation,90);
+  const w={...preset,distanceAU};
   const spectrum=w.star.spectrum;
   header.insertCell().textContent=`${w.star.type} · ${spectrum==='solar'?'ASTM G173':spectrum==='phoenix'?'PHOENIX':'Planck'}`;
   const {s,t}=setup(w,{sunAzDeg:90,sunElevDeg:starElevation},false);
