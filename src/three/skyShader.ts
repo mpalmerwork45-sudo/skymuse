@@ -6,6 +6,7 @@ import type { TransportResult } from '../science/transport';
 import type { AstronomyState } from '../science/astronomy';
 import { BANDS, BAND_RGB, reflectance } from '../science/spectrum';
 import { atmosphereGeometry, densities, direction, DEG } from '../science/geometry';
+import { logDensityGradient } from '../science/vertical';
 import { SOLAR_LIMB } from '../science/disc';
 import { ROD_WEIGHT } from '../science/vision';
 import { companionShadow } from '../science/lighting';
@@ -212,8 +213,9 @@ Path foregroundColumn(vec3 ray,float distance){
   // Rationalise the radial height correction to retain metre-scale offsets.
   float r=uRadius+p.y,xz2=dot(p.xz,p.xz);
   float h=max(0.,p.y+xz2/(sqrt(r*r+xz2)+r));
-  // Foreground terrain lies in the lowest temperature layer on Earth.
-  float gas=uGasProfile.z>0.?pow(max(0.,1.-6.5*h/288.15),34.163195/6.5-1.):exp(-h/uProfiles.x);
+  // Nearby terrain uses the terrestrial lapse rate or the local
+  // logarithmic density gradient. The Venus terrain is only metres high.
+  float gas=uGasProfile.z>0.?pow(max(0.,1.-6.5*h/288.15),34.163195/6.5-1.):exp(h*uGasProfile.z);
   pairs+=(b-a)*gas*gas*uGasProfile.y;
   c+=(b-a)*vec4(gas*uGasProfile.x,exp(-h/uProfiles.y)/uProfiles.y,
     uGaussianPeak.x*exp(-.5*sq((h-25.)/8.)),
@@ -373,7 +375,7 @@ export function updateSkyUniforms(u:SkyUniforms,w:WorldSpec,s:SkyState,a:Astrono
  const profiles=atmosphereGeometry(w,s.refractionOn!==false);
  u.uProfiles.value.set(profiles.gasH,profiles.aerosolH,profiles.cloudCentre,profiles.cloudSigma);
  const seaLevel=densities(profiles,0);
- u.uGasProfile.value.set(seaLevel[0],seaLevel[4],profiles.standardAir?1:0);
+ u.uGasProfile.value.set(seaLevel[0],seaLevel[4],profiles.densityProfile==='us76'?1:logDensityGradient(profiles,0));
  u.uGaussianPeak.value.set(densities(profiles,profiles.ozoneCentre)[2],densities(profiles,profiles.cloudCentre)[3]);
  const data=new Float32Array(BANDS*16);
  for(let i=0;i<BANDS;i++){

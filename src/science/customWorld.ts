@@ -188,12 +188,13 @@ export function resolveCustomWorld(draft: CustomWorldDraft): CustomWorldResult {
   pressureBar = Math.max(0, pressureBar);
   const vacuum = pressureBar === 0;
   // Changing the star, surface or weather alone should preserve the
-  // terrestrial gas column used by the comparison planets.
-  const standardAir = !!template.standardAir && radiusKm===template.radiusKm && gravityMs2===template.gravityMs2
+  // reference gas column used by the starting planet.
+  const unmodifiedGas = radiusKm===template.radiusKm && gravityMs2===template.gravityMs2
     && Math.abs(temperatureK-template.temperatureK)<1e-5 && Math.abs(pressureBar-template.pressureBar)<1e-6
     && GAS_SPECIES.every(({key})=>Math.abs((gases[key]??0)-(template.gases[key]??0))<1e-6);
+  const densityProfile = unmodifiedGas ? template.densityProfile : undefined;
   const world: WorldSpec = {
-    ...template, standardAir, id: CUSTOM_WORLD_ID, name: draft.name.trim(), group: 'Custom',
+    ...template, densityProfile, id: CUSTOM_WORLD_ID, name: draft.name.trim(), group: 'Custom',
     blurb: 'A custom planet with user-selected stellar, surface and atmospheric properties.',
     star, distanceAU, radiusKm, gravityMs2, temperatureK,
     pressureBar, molarMass: molarMass || 28.97,
@@ -206,7 +207,7 @@ export function resolveCustomWorld(draft: CustomWorldDraft): CustomWorldResult {
     rings: false, habitableZone: undefined,
     provenance: {
       status: 'Custom scenario', epoch: 'User-defined scenario', sources: [],
-      assumptions: `User-selected inputs based on ${template.name}. Gas fractions are mole/volume fractions. Surface density uses the ideal-gas law. ${standardAir?'Earth’s standard vertical density profile is retained.':'The gas profile is isothermal and hydrostatic.'} Haze and cloud scattering properties are inherited from the starting world. Chemistry, condensation and radiative equilibrium are not solved.`,
+      assumptions: `User-selected inputs based on ${template.name}. Gas fractions are mole/volume fractions. Surface density uses the ideal-gas law. ${densityProfile==='us76'?'Earth’s standard vertical density profile is retained.':densityProfile==='vira'?'Venus’s reference density profile is retained.':'The gas profile is isothermal and hydrostatic.'} Haze and cloud scattering properties are inherited from the starting world. Chemistry, condensation and radiative equilibrium are not solved.`,
     },
   };
   return { ...derived, world };

@@ -2,7 +2,7 @@ import type { WorldSpec } from './worlds';
 import type { Vec3 } from './spectrum';
 import { add, sub, scale, dot, length, unit, cross } from './vectors';
 import { gasLorentzFactor, refractiveIndex, refractiveGradient, minimumEscapeElevation, traceRefractedRay } from './refraction';
-import { AIR_COLUMN_KM, AIR_PAIR_KM, airDensityRatio, overhead } from './vertical';
+import { densityRatio, columnLength, overhead, type DensityProfile } from './vertical';
 import { lowerIndex, mergeGrid } from './sampling';
 export { dot, length, scale, add, sub, unit, cross } from './vectors';
 
@@ -26,7 +26,7 @@ export function sphereHit(p: Vec3,d: Vec3,r: number): number {
 export interface AtmosGeometry {
   radius: number; top: number; gasH: number; aerosolH: number;
   ozoneCentre: number; ozoneSigma: number; cloudCentre: number; cloudSigma: number;
-  refractiveQ0: number; standardAir?:boolean;
+  refractiveQ0: number; densityProfile?:DensityProfile;
   ozonePeak: number; cloudPeak: number;
   samplingHeights: number[];
 }
@@ -53,7 +53,7 @@ export function atmosphereGeometry(w: WorldSpec, refractionOn = true): AtmosGeom
   if(w.ozoneDU>0 && top/48>8)seed(25,8,-24,24);
   if(w.pressureBar>0 && top/192>gasH)seed(0,gasH,0,48);
   if(w.aerosol.density>0 && top/192>aerosolH)seed(0,aerosolH,0,48);
-  return {radius:w.radiusKm,top,samplingHeights,standardAir:w.standardAir,
+  return {radius:w.radiusKm,top,samplingHeights,densityProfile:w.densityProfile,
     ozonePeak:gaussian(25,25,8),cloudPeak:gaussian(w.clouds.centreKm,w.clouds.centreKm,w.clouds.sigmaKm),
     gasH,aerosolH,ozoneCentre:25,ozoneSigma:8,cloudCentre:w.clouds.centreKm,cloudSigma:w.clouds.sigmaKm,refractiveQ0};
 }
@@ -72,11 +72,11 @@ function gaussian(h: number,centre: number,sigma: number): number {
 /** Density profiles normalised to unit vertical column; units km⁻¹. */
 export function densities(g: AtmosGeometry,h: number): Column {
   if (h<-.001 || h>g.top) return [0,0,0,0,0]; h=Math.max(0,h);
-  const gas=g.standardAir?airDensityRatio(h):Math.exp(-h/g.gasH);
-  return [gas/(g.standardAir?AIR_COLUMN_KM:g.gasH),Math.exp(-h/g.aerosolH)/g.aerosolH,
+  const gas=densityRatio(g,h);
+  return [gas/columnLength(g.densityProfile,g.gasH),Math.exp(-h/g.aerosolH)/g.aerosolH,
     g.ozonePeak*Math.exp(-.5*((h-g.ozoneCentre)/g.ozoneSigma)**2),
     g.cloudPeak*Math.exp(-.5*((h-g.cloudCentre)/g.cloudSigma)**2),
-    gas*gas/(g.standardAir?AIR_PAIR_KM:.5*g.gasH)];
+    gas*gas/columnLength(g.densityProfile,g.gasH,true)];
 }
 export function verticalColumn(g: AtmosGeometry,low: number,high: number): Column {
   const gaussianIntegral=(c:number,s:number)=>(erf((high-c)/s/Math.SQRT2)-erf((low-c)/s/Math.SQRT2))/(1+erf(c/s/Math.SQRT2));

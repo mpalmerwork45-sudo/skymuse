@@ -9,7 +9,7 @@ const o = {sunElevDeg:45,sunAzDeg:0,aerosolScale:1,absorptionOn:false,refraction
 const band=m.NM.indexOf(550),tau=m.makeOptics(earth,o).rayleigh[band];
 function column(c, radiusSun=.02) {
   // Flatten the local atmosphere, make particles well mixed, and use a small disc.
-  return {...earth, standardAir:false, radiusKm:1e7, star:{...earth.star,radiusSun},
+  return {...earth, densityProfile:undefined, radiusKm:1e7, star:{...earth.star,radiusSun},
     pressureBar:earth.pressureBar*c.rayleigh/tau, aerosolHeightKm:earth.scaleHeightKm,
     aerosol:{...earth.aerosol,density:c.aerosol,g:c.g,albedo:c.ssa,tint:[1,1,1]},
     groundAlbedo:c.albedo,surfaceColor:'#ffffff'};

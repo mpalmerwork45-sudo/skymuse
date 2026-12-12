@@ -7,7 +7,7 @@ import { emittingLayer, solveLayers } from './twoStream';
 import { scotopic } from './vision';
 import { eclipseField, eclipseWeights, type EclipseField } from './eclipse';
 import { incidentDisc } from './disc';
-import { overhead } from './vertical';
+import { layerTemperature, overhead } from './vertical';
 import { refractiveIndex } from './refraction';
 import { lineAtRow, lineDepth, lineRow } from './absorption';
 import { glowStrip } from './airglow';
@@ -57,6 +57,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
   const rho=reflectance(w.surfaceColor,w.groundAlbedo);
   const down:Float64Array[]=[],fields:(DiffuseField|null)[]=[];
   const middle=heights.slice(0,-1).map((h,i)=>(h+heights[i+1])/2);
+  const temperature=middle.map(h=>layerTemperature(w,h));
   let orders=1;
   // The four sub-rays used at a layer straddling the shadow are geometric.
   // Evaluate each set once, independent of wavelength.
@@ -90,7 +91,7 @@ export function diffuseProfile(w:WorldSpec,s:SkyState,lookup:ColumnLookup,n:numb
         source+=q; muWeighted+=q*apparentMu;
       }
       const forward=source>0 ? .5*(1+asym*muWeighted/source):.5;
-      const thermal=thermalOn?2*Math.PI*refractiveIndex(g,(heights[j]+heights[j+1])/2)**2*planck(NM[i],w.temperatureK)*Math.max(0,tau-scat):0;
+      const thermal=thermalOn?2*Math.PI*refractiveIndex(g,middle[j])**2*planck(NM[i],temperature[j])*Math.max(0,tau-scat):0;
       angular.push({tau,rayleigh:tr,aerosol:tm,cloud:tc,beam:scat>0?source/scat:0,mu:source>0?muWeighted/source:0,
         thermal:tau>0?thermal/(2*Math.PI*tau):0});
       layers.push(emittingLayer(tau,tau>0?scat/tau:0,asym,source*(1-forward)+thermal,source*forward+thermal));
@@ -152,7 +153,7 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
   const cells:ViewCell[]=[],background=new Float64Array(BANDS),multiple=new Float64Array(BANDS*(profile?.orders??1));
   if(!profile)return {cells,background,multiple};
   const optics=s.optics,atten=new Float64Array(BANDS).fill(1);
-  const blackbody=Float64Array.from(NM,nm=>thermalOn?planck(nm,w.temperatureK):0);
+  const blackbody=!w.densityProfile&&thermalOn?Float64Array.from(NM,nm=>planck(nm,w.temperatureK)):undefined;
   let gasBefore=0;
   for(const seg of ray.segments) {
     const dc=seg.density.map(d=>d*seg.ds) as Column;
@@ -167,12 +168,13 @@ function prepareView(w:WorldSpec,s:SkyState,lookup:ColumnLookup,profile:DiffuseP
       dipole:new Float64Array(BANDS),isotropic:new Float64Array(BANDS),
       particles:new Float64Array(BANDS),cloud:new Float64Array(BANDS),lineMid:new Float64Array(BANDS),
     };
+    const temperature=layerTemperature(w,seg.h);
     let scattering=false;
     for(let i=0;i<BANDS;i++) {
       if(atten[i]<1e-14)continue;
       const tau=opticalDepth(optics,i,dc,gasBefore);
       const tr=optics.rayleigh[i]*dc[0],tm=optics.aerosol[i]*dc[1],tc=optics.cloud[i]*dc[3],total=tr+tm+tc;
-      const thermal=Math.max(0,tau-total)*index2*blackbody[i];
+      const thermal=thermalOn&&tau>total?(tau-total)*index2*(blackbody?.[i]??planck(NM[i],temperature)):0;
       const integral=tau>1e-9?-Math.expm1(-tau)/tau:1-tau/2;
       const factor=rayGain*atten[i]*integral;
       const field=profile.fields[i];

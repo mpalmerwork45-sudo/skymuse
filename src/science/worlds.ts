@@ -10,6 +10,7 @@
  */
 import { conservativeHabitableZone, type HabitableZone } from './habitableZone';
 import { stellarLuminosity } from './spectrum';
+import type { DensityProfile } from './vertical';
 import { possibleWorlds } from './possibleWorlds';
 
 export type WorldGroup =
@@ -339,8 +340,8 @@ export interface WorldSpec extends Omit<Preset, 'star'> {
   clouds: CloudSpec;
   temperatureK: number;
   provenance: Provenance;
-  /** Terrestrial temperature layers in place of an isothermal density profile. */
-  standardAir?: boolean;
+  /** Reference vertical density, otherwise isothermal. */
+  densityProfile?: DensityProfile;
   /** Conservative one-Earth-mass habitable-zone limits for comparison presets. */
   habitableZone?: HabitableZone;
 }
@@ -367,19 +368,23 @@ const CATALOGUE: WorldSpec[] = PRESETS.map(p => {
   const luminosity = p.star.radiusSun ** 2 * (p.star.tempK / 5772) ** 4;
   return {
     ...base, star: {...p.star, spectrum: p.star.spectrum ?? 'blackbody', luminosity}, radiusKm: RADII[p.id] ?? 6371,
-    ozoneDU: p.ozoneDU, standardAir: p.id==='earth',
+    ozoneDU: p.ozoneDU, densityProfile: p.id==='earth'?'us76':p.id==='venus'?'vira':undefined,
     aerosolHeightKm: p.id === 'earth' ? 1.2 : p.id === 'pluto' ? 50 : p.id === 'titan' ? 40 : Math.max(1,p.scaleHeightKm*.55),
     clouds: {opticalDepth:cloud[0], centreKm:cloud[1], sigmaKm:cloud[2], singleScatteringAlbedo:cloud[3], g:.85},
-    temperatureK: p.id === 'wasp-12b' ? 2500 : p.id === 'venus' ? 735 : p.scaleHeightKm*1000*p.molarMass/1000*p.gravityMs2/8.314462618,
+    temperatureK: p.id === 'wasp-12b' ? 2500 : p.id === 'venus' ? 735.3 : p.scaleHeightKm*1000*p.molarMass/1000*p.gravityMs2/8.314462618,
     provenance: {
       status: fictional ? 'Fictional scenario' : exoplanet ? 'Hypothetical atmosphere' : 'Observed world / assumed weather',
       epoch: 'Catalogue reference values; not a live weather observation',
-      sources: fictional ? [] : exoplanet
+      sources: p.id==='venus' ? [
+        {label:'NASA Venus reference atmosphere, table 3.1.1',url:'https://ntrs.nasa.gov/api/citations/20070032693/downloads/20070032693.pdf#page=10'},
+        {label:'NASA Venus fact sheet',url:'https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html'},
+      ] : fictional ? [] : exoplanet
         ? [{label:'NASA Exoplanet Archive',url:'https://exoplanetarchive.ipac.caltech.edu/'}]
         : [{label:'JPL physical parameters',url:'https://ssd.jpl.nasa.gov/planets/phys_par.html'},
            {label:'JPL satellite parameters',url:'https://ssd.jpl.nasa.gov/sats/phys_par/'}],
       assumptions: (fictional ? 'All planetary and stellar parameters are authored assumptions. ' : exoplanet ? 'Atmosphere, weather, rotation, observer frame and surface are assumed. A PHOENIX stellar atmosphere represents the host spectrum. ' : '') +
         (p.id==='earth'?'U.S. Standard Atmosphere density profile with exponential haze. ':
+         p.id==='venus'?'Mean Venus International Reference Atmosphere density and an assumed cloud layer. ':
         'Spherical exponential gas and haze profiles with prescribed cloud layer. ') +
         'Aerosol optical properties and surface reflectance are approximate. See model notes for accuracy limits.',
     },
