@@ -145,6 +145,25 @@ try{
  setup(world('earth'),{sunElevDeg:2});point(90,8);render();gallery('Earth · 2° · adapted display');
  setup(world('mars'),{sunElevDeg:2});point(90,8);render();gallery('Mars · assumed dust optics');
  setup(world('venus'),{sunElevDeg:45});point(90,45);render();const centreVenus=raw(160,100),leftVenus=raw(130,100);check('Opaque Venus clouds remove the direct stellar image',Math.abs(centreVenus[0]/leftVenus[0]-1)<.2,{centreVenus,leftVenus});gallery('Venus · 45° · prescribed clouds');
+ const zenithOffset=4*(current.height-1)*current.width;
+ const venusZenith=luminance(current.radiance.subarray(zenithOffset,zenithOffset+3));
+ for(const dome of [false,true])for(const terrain of [false,true]) {
+   sky.uniforms.uTerrain.value=terrain;
+   point(90,89.999,60,dome);render();
+   const pixels=fullRaw();
+   let worst=0,opaque=0;
+   // Sample a cap covering the old spurious ~10° black disc, including
+   // rays both inside and immediately outside its rim.
+   for(let y=0;y<200;y++)for(let x=0;x<320;x++) {
+     const r=Math.hypot(x+.5-160,y+.5-100);
+     if(r>(dome?13:42))continue;
+     const offset=4*(y*320+x);
+     worst=Math.max(worst,Math.abs(luminance(pixels.subarray(offset,offset+3))/venusZenith-1));
+     if(pixels[offset+3]>.5)opaque++;
+   }
+   check('Venus zenith stays sky in '+(dome?'fisheye':'perspective')+(terrain?' with terrain':' on a smooth sphere'),
+     venusZenith>0&&worst<.09&&opaque===0,{venusZenith,worst,opaque});
+ }
  const vacuum=setup(moon,{sunElevDeg:-40},false);const a={...vacuum.a,bodies:[{name:'reference moon',position:direction(90,40).map(x=>x*300000) as [number,number,number],radiusKm:2000,albedo:.3,colour:'#cccccc',sunDirection:direction(270,-34),approximate:false}]};
  const full=computeSky(moon,{...options,sunElevDeg:-34,sunAzDeg:270});updateSkyUniforms(sky.uniforms,moon,full,a);point(90,40,5);render();const lit=raw(160,100)[0];
  const newMoon=computeSky(moon,{...options,sunElevDeg:40,sunAzDeg:90});updateSkyUniforms(sky.uniforms,moon,newMoon,a);render();const dark=raw(160,100)[0];

@@ -140,7 +140,7 @@ vec3 bendOffset(vec3 ray,float distance){
  return ray*distance+.5*acceleration*distance*distance;
 }
 vec3 rayPoint(vec3 ray,float distance){return vec3(0.,uHeight,0.)+bendOffset(ray,distance);}
-float terrainHit(vec3 ray){
+float terrainHit(vec3 ray,float escaped){
  // Local quadratic ray/sphere geometry is accurate over the terrain's 35 km
  // extent. Atmospheric and celestial paths use the full spherical integrator.
  float a=.5*(1./uRadius+uRefractionGradient)*(1.-ray.y*ray.y),b=ray.y;
@@ -151,8 +151,13 @@ float terrainHit(vec3 ray){
   float t1=q/a,t2=abs(q)>1e-20?uHeight/q:-1.;
   if(t1>0.)base=t1;if(t2>0.&&(base<0.||t2<base))base=t2;
  }
+ // A dense surface layer (especially Venus) can bend a grazing ray
+ // downward. The local parabola then also predicts a spurious second
+ // crossing thousands of km away, even on an escaping sky ray.
+ // Only the spherical trace can decide whether that ray returns.
+ if(escaped>.5||base>35.)base=-1.;
  if(!uTerrain)return base;
- if(ray.y>.08&&uRefractionGradient>=-1./uRadius)return -1.;
+ if(ray.y>.08&&base<0.)return -1.;
  float t=0.;
  for(int j=0;j<96;j++){
   vec3 p=rayPoint(ray,t);float h=p.y-surfaceY(p.xz);
@@ -220,7 +225,7 @@ void main(){
  vec3 ray=rayDirection(vUv);vec4 sky=texture2D(uSky,skyUV(ray));
  vec3 geometric,offset;float visible=escapedRay(ray,geometric,offset);
  Path cols=column(ray);float pixel=sqrt(length(cross(dFdx(geometric),dFdy(geometric))));
- float hit=terrainHit(ray),opacity=0.;
+ float hit=terrainHit(ray,visible),opacity=0.;
  vec4 light=sky;
  if(hit>=0.){
   vec3 p=rayPoint(ray,hit);
